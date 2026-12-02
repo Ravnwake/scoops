@@ -169,7 +169,9 @@ jobs:
         run: |
           dmg="$(ls build/compose/binaries/main/dmg/Scoops-*-*.dmg)"
           mount="$(mktemp -d)"
-          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg"
+          # The DMG shows the license (licenseFile) and asks to agree; answer Y. Not `yes |`: with
+          # pipefail, yes exits with SIGPIPE when hdiutil is done, which would fail the step.
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$dmg" < <(yes)
           codesign --verify --deep --strict --verbose=2 "$mount/Scoops.app"
           codesign -dv "$mount/Scoops.app" 2>&1 | grep -E "Identifier|Signature|Authority" || true
           hdiutil detach "$mount"
