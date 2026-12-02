@@ -4,13 +4,21 @@
   in SignPath). The GitHub artifact is a ZIP holding the MSI. SignPath signs Scoops.exe inside the MSI,
   repackages it, then signs the MSI itself.
 
-  Check the path of Scoops.exe inside the MSI with SignPath's "Upload an artifact sample" the first
-  time, and adjust it here and in SignPath if it differs.
+  Inside the MSI the launcher is Scoops\Scoops.exe (checked with an administrative extract of the
+  1.0.0 MSI). `**/` matches it at any depth, so the exact top folder SignPath's extractor uses does not
+  matter; a path must still match exactly one file, so a missing exe fails the request.
+
+  Only Scoops.exe is ours. Everything else is left as it is, as SignPath Foundation requires ("sign your
+  own binaries only"): runtime\ is already signed by the JDK vendor and Microsoft, and
+  app\skiko-windows-x64.dll (JetBrains Skiko, Apache 2.0) ships unsigned, which the terms allow for
+  upstream OSS binaries inside a signed installer.
+
+  Still worth confirming once with SignPath's "Upload an artifact sample".
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <zip-file>
     <msi-file path="Scoops-*.msi">
-      <pe-file path="Scoops.exe">
+      <pe-file path="**/Scoops.exe">
         <authenticode-sign/>
       </pe-file>
       <authenticode-sign/>
