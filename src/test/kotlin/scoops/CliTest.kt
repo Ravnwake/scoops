@@ -1,0 +1,132 @@
+package scoops
+
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.PrintStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class CliTest {
+    private class Run(val code: Int, val out: String, val err: String)
+
+    private val home = tempDir("home")
+    private val sdk = tempDir("sdk")
+
+    private fun project(): File {
+        val root = fakeProject(File(tempDir(), "Cli Project"))
+        File(root, "local.properties").writeText("sdk.dir=${sdk.path.replace("\\", "\\\\").replace(":", "\\:")}\n")
+        createKeystore(File(root, "keys/uk.p12"), "brand_uk", "pass-uk-123")
+        createKeystore(File(root, "keys/de.p12"), "brand_de", "pass-de-123")
+        File(root, KEYSTORES_FILE).writeText(
+            "brandUK.storeFile=../keys/uk.p12\nbrandUK.password=pass-uk-123\n" +
+                "brandDE.storeFile=../keys/de.p12\nbrandDE.password=pass-de-123\n"
+        )
+        return root
+    }
+
+    private fun run(vararg args: String, root: File? = null): Run {
+        val out = ByteArrayOutputStream()
+        val err = ByteArrayOutputStream()
+        val io = CliIo(
+            out = PrintStream(out, true), err = PrintStream(err, true), readLine = { null }, interactive = false,
+            env = System.getenv(), home = home, settingsFile = File(home, ".scoops/settings.properties"),
+            logDir = File(home, ".scoops/logs"), http = { null },
+        )
+        val all = (if (root != null) listOf("--project", root.path, "--java-home", System.getProperty("java.home")) else emptyList()) + args
+        val code = runCli(all, io)
+        return Run(code, out.toString(), err.toString())
+    }
+
+    @Test
+    fun `help and version`() {
+        assertTrue(run("--help").out.startsWith("Usage: scoops"))
+        assertEquals("scoops ${ScoopsVersion.current}", run("--version").out.trim())
+        assertEquals("Scoops is up to date (${ScoopsVersion.current})", run("--check-update").out.trim())
+    }
+
+    @Test
+    fun `list prints flavors`() {
+        val r = run("--list", root = project())
+        assertEquals(0, r.code, r.err)
+        // lines(), not "\n": println writes \r\n on Windows.
+        assertEquals(listOf("brandDE", "brandUK"), r.out.trim().lines().takeLast(2), r.out)
+    }
+
+    @Test
+    fun `unknown flavor error text`() {
+        val r = run("--flavors", "brandUK,nope,zz", root = project())
+        assertEquals(1, r.code)
+        assertEquals("error: unknown flavor(s): nope, zz. Run scoops --list to see them.", r.err.trim())
+    }
+
+    @Test
+    fun `no terminal and no flavors is an error`() {
+        val r = run(root = project())
+        assertEquals(1, r.code)
+        assertTrue(r.err.startsWith("error: choose flavors"))
+    }
+
+    @Test
+    fun `dry run prints the command and saves flavors but not output`() {
+        val root = project()
+        val r = run("--flavors", "brandUK", "--apk", "--workers", "3", "--output", "~/Custom/{flavor}", "--dry-run", root = root)
+        assertEquals(0, r.code, r.err + r.out)
+        assertTrue(r.out.lines().any { it.startsWith("OK   brandUK alias=brand_uk keystore=uk.p12") }, r.out)
+        val cmdLine = r.out.lines().first { it.startsWith("$ ") }
+        assertTrue(":app:assembleBrandUKRelease" in cmdLine && "--continue" in cmdLine && "--max-workers=3" in cmdLine, cmdLine)
+        assertTrue(":app:bundleBrandUKRelease" !in cmdLine)
+        assertTrue("pass-uk-123" !in r.out)
+
+        val s = Settings(File(home, ".scoops/settings.properties"))
+        val prefs = s.prefs(root)
+        assertEquals(listOf("brandUK"), prefs.flavors)
+        assertEquals(true, prefs.apk)
+        assertEquals(false, prefs.aab)
+        assertEquals(3, prefs.workers)
+        assertEquals("", prefs.outputDir)
+        assertEquals("", prefs.javaHome)
+        assertEquals(listOf("brandDE", "brandUK"), prefs.cachedFlavors)
+        assertEquals(listOf(root.canonicalPath), s.recentProjects)
+    }
+
+    @Test
+    fun `preflight failure builds nothing`() {
+        val root = project()
+        File(root, KEYSTORES_FILE).writeText("brandUK.storeFile=../keys/uk.p12\nbrandUK.password=wrong-one\n")
+        val r = run("--all", root = root)
+        assertEquals(1, r.code)
+        assertTrue(r.out.lines().any { it.startsWith("FAIL brandUK keystore could not be opened") }, r.out)
+        assertTrue(r.out.lines().none { it.startsWith("$ ") })
+        assertEquals("error: preflight failed, nothing was built", r.err.trim())
+    }
+
+    @Test
+    fun `build copies succeeded flavors and reports failed ones`() {
+        val root = project()
+        writeBuildingGradlew(root)
+        val r = run("--all", "--apk", "--output", "out", root = root)
+        assertEquals(1, r.code, r.err + r.out)
+        val dest = File(root, "out/brandUK")
+        assertTrue(File(dest, "app-brandUK-release.apk").isFile, r.out)
+        assertTrue(File(dest, "scoops-build-brandUK.json").isFile)
+        assertTrue(!File(root, "out/brandDE").exists())
+        assertTrue(r.out.lines().any { it == "brandDE: failed" }, r.out)
+        assertTrue("signing used ****" in r.out)
+        assertTrue("pass-de-123" !in r.out)
+        val logLine = r.out.lines().first { it.startsWith("Log: ") }
+        val log = File(logLine.removePrefix("Log: "))
+        assertTrue(log.isFile)
+        assertTrue("pass-de-123" !in log.readText())
+        // --output is a one-off override: not saved.
+        assertEquals("", Settings(File(home, ".scoops/settings.properties")).prefs(root).outputDir)
+    }
+
+    @Test
+    fun `interactive answers`() {
+        val flavors = listOf("a", "b", "c")
+        assertEquals(listOf("a", "c"), parseFlavorAnswer("1, 3", flavors))
+        assertEquals(listOf("b"), parseFlavorAnswer("b", flavors))
+        assertEquals(flavors, parseFlavorAnswer("all", flavors))
+    }
+}

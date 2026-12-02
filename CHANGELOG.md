@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to Scoops are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow MAJOR.MINOR.BUILD.
+
+## [Unreleased]
+
+## [1.0.0]
+
+### Added
+
+- Desktop app (Windows and macOS) and command-line tool sharing one engine and one settings file.
+- Reads the release flavors from the Android project and builds the selected ones in one Gradle run
+  with `--continue`.
+- Checks the JDK, the Android SDK, git state and every flavor's keystore (password, alias, key
+  password, certificate expiry) before Gradle runs.
+- Separate release keys folder support (`keysDirProperty`), passed to Gradle with `-P`.
+- Output folders with placeholders, including `{versionName}` and `{versionCode}`, and a
+  `scoops-build-<flavor>.json` build record next to the files.
+- Log file for every scan and build, with passwords masked.
+- Optional daily update check.

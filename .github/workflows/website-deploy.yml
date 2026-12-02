@@ -1,0 +1,24 @@
+name: Refresh website downloads
+
+# When a release is published, ask the website host to rebuild so the download page shows it.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-hook:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the website deploy hook
+        env:
+          WEBSITE_DEPLOY_HOOK: ${{ secrets.WEBSITE_DEPLOY_HOOK }}
+        run: |
+          if [[ -z "$WEBSITE_DEPLOY_HOOK" ]]; then
+            echo "WEBSITE_DEPLOY_HOOK is not set; skipping."
+            exit 0
+          fi
+          curl -fsS -X POST "$WEBSITE_DEPLOY_HOOK" > /dev/null
+          echo "Website rebuild requested."

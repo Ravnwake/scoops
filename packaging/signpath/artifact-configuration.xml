@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Reference copy of the SignPath artifact configuration for the Windows release (the live one is kept
+  in SignPath). The GitHub artifact is a ZIP holding the MSI. SignPath signs Scoops.exe inside the MSI,
+  repackages it, then signs the MSI itself.
+
+  Check the path of Scoops.exe inside the MSI with SignPath's "Upload an artifact sample" the first
+  time, and adjust it here and in SignPath if it differs.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <msi-file path="Scoops-*.msi">
+      <pe-file path="Scoops.exe">
+        <authenticode-sign/>
+      </pe-file>
+      <authenticode-sign/>
+    </msi-file>
+  </zip-file>
+</artifact-configuration>

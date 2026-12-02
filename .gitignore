@@ -1,0 +1,17 @@
+build/
+.gradle/
+.idea/
+*.iml
+local.properties
+.kotlin/
+website/node_modules/
+website/build/
+website/.docusaurus/
+
+# Planning prompts, kept outside the public repo
+BUILD_PROMPT.md
+WEBSITE_PROMPT.md
+HANDOFF.md
+
+# Local demo Android project for trying Scoops (throwaway keystores)
+demo-project/

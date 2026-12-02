@@ -1,0 +1,67 @@
+---
+id: troubleshooting
+title: Troubleshooting
+sidebar_position: 9
+---
+
+# Troubleshooting
+
+## Android SDK not found
+
+"Android SDK not found. Open the project once in Android Studio, or set ANDROID_HOME." Usually shows
+in the app while the terminal works: desktop apps do not get your shell's environment. Open the
+project once in Android Studio (it writes `sdk.dir` to `local.properties`).
+
+## gradlew is not executable
+
+"gradlew is not executable. Run: chmod +x gradlew". The file lost its executable bit, often after a
+checkout on Windows. Run `chmod +x gradlew`, and commit it with
+`git update-index --chmod=+x gradlew` so it stays fixed for everyone.
+
+## Unsupported class file major version
+
+The JDK is newer than the project's Gradle version can run on. Pick an older JDK in **JDK for
+Gradle** (or `--java-home`), set `jdkVersion` in `scoops.properties`, or upgrade the Gradle wrapper.
+Scoops warns about this before the build.
+
+## Keystore could not be opened: wrong password or damaged file
+
+The `<flavor>.password` in `keystores.properties` does not open the keystore, or `storeFile` points
+at something that is not a keystore.
+
+## Alias not found
+
+"alias brand_uk not found. Aliases in this keystore: ...". Fix `<flavor>.alias` in
+`scoops.properties` (and the `keyAlias` in your signing config) to one of the listed aliases.
+
+## The key password differs from the store password
+
+Scoops and the Gradle snippets use one password for both. Change the key password to the store
+password with `keytool -keypasswd`, or adapt your Gradle script and expect this check to fail.
+
+## 401 from a private Maven feed
+
+A 401 or 403 in the log while Gradle downloads dependencies is a **Gradle credentials** issue, not
+Scoops. Check the feed credentials in `~/.gradle/gradle.properties` or the environment variables
+your build reads. Remember that apps started from the Start menu or Finder do not see variables set
+in your shell profile.
+
+## macOS: "Scoops is damaged and can't be opened"
+
+Run `xattr -cr /Applications/Scoops.app` in Terminal, then open it again (and use **Open Anyway** in
+Privacy & Security, see [Install](install.md)).
+
+## macOS: which DMG?
+
+`arm64` is for Apple Silicon (M1 and newer), `x64` for Intel. About This Mac shows the chip. The
+wrong one does not start.
+
+## Windows: SmartScreen warning
+
+New releases can show "Windows protected your PC" until they build up reputation. Click **More
+info**, then **Run anyway**.
+
+## Building the MSI: WiX
+
+`gradlew.bat packageMsi` downloads WiX itself. If that fails (for example behind a proxy), install
+WiX Toolset 3.14 and try again.

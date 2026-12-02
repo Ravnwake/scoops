@@ -1,0 +1,69 @@
+name: Bug report
+description: Something in Scoops does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **never paste keystore passwords, keystores or real signing details**.
+        Scoops masks passwords in its logs, but check what you paste anyway.
+  - type: input
+    id: version
+    attributes:
+      label: Scoops version
+      description: Shown in the window title, in About, or by `scoops --version`.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: OS and chip
+      options:
+        - Windows (x64)
+        - Windows (ARM)
+        - macOS, Apple Silicon (M1 or newer)
+        - macOS, Intel
+        - Linux (CLI)
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version
+      placeholder: "Windows 11 24H2 / macOS 15.5"
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install Scoops?
+      options:
+        - MSI (Windows)
+        - DMG (macOS)
+        - CLI zip
+        - Built from source
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the project ...
+        2. Select brandUK and brandZA ...
+        3. Click Build ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log file
+      description: |
+        Use "Open log file" in the app, or find it in `~/.scoops/logs/` (`C:\Users\<you>\.scoops\logs` on Windows).
+        Scoops masks passwords, but please check before pasting.
+      render: text
