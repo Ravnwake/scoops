@@ -234,7 +234,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
         log.line("$ ${displayCommand(command)}")
         runProcess(project.root, command, env, null) { raw ->
             val line = redactor.redact(raw)
-            if (line.startsWith("> Task ")) lines += line
+            lines += line
             out.println(line)
             log.line(line)
         }
@@ -249,7 +249,11 @@ private fun cli(args: List<String>, io: CliIo): Int {
         val v = result.versions[flavor]?.label()?.let { " $it" } ?: ""
         files.forEach { out.println("  $flavor$v: ${it.name}") }
     }
-    for (flavor in result.failed) { out.println("$flavor: failed"); log.line("$flavor: failed") }
+    val signing = signingFailures(lines, selected, project.config.buildType)
+    for (flavor in result.failed) {
+        out.println("$flavor: failed"); log.line("$flavor: failed")
+        if (flavor in signing) { out.println("  hint: $SIGNING_MISMATCH_HINT"); log.line("  hint: $SIGNING_MISMATCH_HINT") }
+    }
     for (flavor in result.missing) { out.println("$flavor: no output found"); log.line("$flavor: no output found") }
     log.close()
     out.println("Log: ${log.file}")

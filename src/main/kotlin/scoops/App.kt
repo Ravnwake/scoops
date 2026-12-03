@@ -495,7 +495,7 @@ class AppState(
             val redactor = Redactor(loadSecrets(pre.keys))
             val runLog = RunLog.open(p.name, "build", redactor, dir = logDir)
             lastLogFile = runLog.file
-            val taskLines = mutableListOf<String>()
+            val gradleLines = mutableListOf<String>()
             val now = LocalDateTime.now()
             try {
                 val shown = "$ " + displayCommand(command)
@@ -503,15 +503,20 @@ class AppState(
                 setStatus("Building ${chosen.size} flavor(s)...")
                 val exit = runProcess(p.root, command, gradleEnvironment(pre.jdk.jdk, env), c) { raw ->
                     val line = redactor.redact(raw)
-                    if (line.startsWith("> Task ")) taskLines += line
+                    gradleLines += line
                     logLine(line)
                     runLog.line(line)
                 }
-                val succeeded = succeededFlavors(chosen, tasksByFlavor, TaskOutcomes.parse(taskLines), exit)
+                val succeeded = succeededFlavors(chosen, tasksByFlavor, TaskOutcomes.parse(gradleLines), exit)
                 val result = copyOutputs(p, chosen, apk, aab, succeeded, outputTemplate, now, git?.state, home) {
                     logLine(it); runLog.line(it)
                 }
-                for (f in result.failed) flavorStatus[f] = FlavorStatus(Mark.ERROR, listOf(StatusLine("Build failed. See the log.", Mark.ERROR)))
+                val signing = signingFailures(gradleLines, chosen, p.config.buildType)
+                for (f in result.failed) {
+                    val hint = if (f in signing) listOf(StatusLine(SIGNING_MISMATCH_HINT, Mark.WARN)) else emptyList()
+                    flavorStatus[f] = FlavorStatus(Mark.ERROR, listOf(StatusLine("Build failed. See the log.", Mark.ERROR)) + hint)
+                    if (f in signing) { logLine("$f: hint: $SIGNING_MISMATCH_HINT"); runLog.line("$f: hint: $SIGNING_MISMATCH_HINT") }
+                }
                 for (f in result.missing) flavorStatus[f] = FlavorStatus(Mark.ERROR, listOf(StatusLine("No output found.", Mark.ERROR)))
                 outputFolders = result.dirs.values.toList()
                 if (result.failed.isEmpty() && result.missing.isEmpty()) {
