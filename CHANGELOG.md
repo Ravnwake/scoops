@@ -5,7 +5,7 @@ All notable changes to Scoops are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.0]
+## [1.0.0] - 2026-12-03
 
 ### Added
 
