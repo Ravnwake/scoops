@@ -148,6 +148,13 @@ data class KeysSetup(
 )
 
 /**
+ * Characters cmd.exe treats specially. On Windows Gradle starts through `cmd.exe /c gradlew.bat`, and
+ * the keys folder goes on that command line as `-P<prop>=<path>`: `&` or `|` would split it, `%`
+ * expands variables even inside quotes.
+ */
+private const val CMD_UNSAFE = "&|<>^%\""
+
+/**
  * Finds the release keys folder the same way the project's Gradle does: the Scoops setting, then
  * `<keysDirProperty>` in the Gradle user home `gradle.properties`, then in the project's
  * `gradle.properties`, then the `keysDirEnv` environment variable.
@@ -158,6 +165,7 @@ fun keysSetup(
     env: Map<String, String> = System.getenv(),
     gradleHome: File = gradleUserHome(env),
     home: File = userHome(),
+    windows: Boolean = isWindows,
 ): KeysSetup {
     val config = project.config
     val default = KeysSetup(null, null, File(project.root, KEYSTORES_FILE), project.moduleDir)
@@ -187,6 +195,15 @@ fun keysSetup(
     val (value, source) = found
     val dir = resolveUserPath(value, project.root, home)
     if (!dir.isDirectory) throw ScoopsException("release keys folder not found: $dir (from $source)")
+    if (windows) {
+        val bad = dir.absolutePath.filter { it in CMD_UNSAFE }.toSet()
+        if (bad.isNotEmpty()) {
+            throw ScoopsException(
+                "the release keys folder path contains ${bad.joinToString(" ")}, which cmd.exe cannot pass to " +
+                    "Gradle safely: $dir (from $source). Rename or move the folder."
+            )
+        }
+    }
     val inKeys = File(dir, KEYSTORES_FILE)
     val keystores = if (config.keystoresInKeysDir && inKeys.isFile) inKeys else File(project.root, KEYSTORES_FILE)
     return KeysSetup(dir, source, keystores, dir)
