@@ -371,6 +371,51 @@ fun succeededFlavors(
     }.toSet()
 }
 
+/** Shown under a flavor whose Gradle build failed with a signing error. */
+const val SIGNING_MISMATCH_HINT =
+    "Gradle could not sign it, but Scoops opened the same keystore with the same alias and password. " +
+        "The Gradle signing config probably reads a different file, alias or password than " +
+        "scoops.properties / keystores.properties."
+
+private val FAILED_TASK = Regex("""^Execution failed for task '(:\S+)'""")
+
+/** Lowercase fragments of the Android Gradle Plugin's signing errors. */
+private val SIGNING_ERRORS = listOf(
+    "keystore was tampered with",
+    "failed to read key",
+    "no key with alias",
+    "cannot recover key",
+    "keytoolexception",
+    "not found for signing config",
+    "signingconfig \"",
+)
+
+/**
+ * Flavors whose build failed with a signing error, read from Gradle's failure summary: an
+ * `Execution failed for task ':app:packageBrandUKRelease'.` line, then the cause lines below it up to
+ * the next `* ` heading. The task is matched to the longest `<Flavor><BuildType>` it contains. Scoops
+ * already checked these keystores, so a signing error here means Gradle reads something else.
+ */
+fun signingFailures(lines: List<String>, flavors: List<String>, buildType: String): Set<String> {
+    val variants = flavors.map { it to it.capitalizeFirst() + buildType.capitalizeFirst() }
+        .sortedByDescending { it.second.length }
+    val found = mutableSetOf<String>()
+    var current: String? = null
+    for (raw in lines) {
+        val line = raw.trim()
+        val task = FAILED_TASK.find(line)?.groupValues?.get(1)
+        when {
+            task != null -> {
+                val name = task.substringAfterLast(':')
+                current = variants.firstOrNull { name.contains(it.second) }?.first
+            }
+            line.startsWith("* ") -> current = null
+            current != null && SIGNING_ERRORS.any { line.lowercase().contains(it) } -> found += current
+        }
+    }
+    return flavors.filter { it in found }.toSet()
+}
+
 // ---------------------------------------------------------------- copying outputs
 
 data class CopyResult(
