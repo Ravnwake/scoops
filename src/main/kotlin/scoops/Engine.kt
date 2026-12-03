@@ -148,6 +148,13 @@ data class KeysSetup(
 )
 
 /**
+ * Characters cmd.exe treats specially. On Windows Gradle starts through `cmd.exe /c gradlew.bat`, and
+ * the keys folder goes on that command line as `-P<prop>=<path>`: `&` or `|` would split it, `%`
+ * expands variables even inside quotes.
+ */
+private const val CMD_UNSAFE = "&|<>^%\""
+
+/**
  * Finds the release keys folder the same way the project's Gradle does: the Scoops setting, then
  * `<keysDirProperty>` in the Gradle user home `gradle.properties`, then in the project's
  * `gradle.properties`, then the `keysDirEnv` environment variable.
@@ -158,6 +165,7 @@ fun keysSetup(
     env: Map<String, String> = System.getenv(),
     gradleHome: File = gradleUserHome(env),
     home: File = userHome(),
+    windows: Boolean = isWindows,
 ): KeysSetup {
     val config = project.config
     val default = KeysSetup(null, null, File(project.root, KEYSTORES_FILE), project.moduleDir)
@@ -187,6 +195,15 @@ fun keysSetup(
     val (value, source) = found
     val dir = resolveUserPath(value, project.root, home)
     if (!dir.isDirectory) throw ScoopsException("release keys folder not found: $dir (from $source)")
+    if (windows) {
+        val bad = dir.absolutePath.filter { it in CMD_UNSAFE }.toSet()
+        if (bad.isNotEmpty()) {
+            throw ScoopsException(
+                "the release keys folder path contains ${bad.joinToString(" ")}, which cmd.exe cannot pass to " +
+                    "Gradle safely: $dir (from $source). Rename or move the folder."
+            )
+        }
+    }
     val inKeys = File(dir, KEYSTORES_FILE)
     val keystores = if (config.keystoresInKeysDir && inKeys.isFile) inKeys else File(project.root, KEYSTORES_FILE)
     return KeysSetup(dir, source, keystores, dir)
@@ -371,6 +388,51 @@ fun succeededFlavors(
     }.toSet()
 }
 
+/** Shown under a flavor whose Gradle build failed with a signing error. */
+const val SIGNING_MISMATCH_HINT =
+    "Gradle could not sign it, but Scoops opened the same keystore with the same alias and password. " +
+        "The Gradle signing config probably reads a different file, alias or password than " +
+        "scoops.properties / keystores.properties."
+
+private val FAILED_TASK = Regex("""^Execution failed for task '(:\S+)'""")
+
+/** Lowercase fragments of the Android Gradle Plugin's signing errors. */
+private val SIGNING_ERRORS = listOf(
+    "keystore was tampered with",
+    "failed to read key",
+    "no key with alias",
+    "cannot recover key",
+    "keytoolexception",
+    "not found for signing config",
+    "signingconfig \"",
+)
+
+/**
+ * Flavors whose build failed with a signing error, read from Gradle's failure summary: an
+ * `Execution failed for task ':app:packageBrandUKRelease'.` line, then the cause lines below it up to
+ * the next `* ` heading. The task is matched to the longest `<Flavor><BuildType>` it contains. Scoops
+ * already checked these keystores, so a signing error here means Gradle reads something else.
+ */
+fun signingFailures(lines: List<String>, flavors: List<String>, buildType: String): Set<String> {
+    val variants = flavors.map { it to it.capitalizeFirst() + buildType.capitalizeFirst() }
+        .sortedByDescending { it.second.length }
+    val found = mutableSetOf<String>()
+    var current: String? = null
+    for (raw in lines) {
+        val line = raw.trim()
+        val task = FAILED_TASK.find(line)?.groupValues?.get(1)
+        when {
+            task != null -> {
+                val name = task.substringAfterLast(':')
+                current = variants.firstOrNull { name.contains(it.second) }?.first
+            }
+            line.startsWith("* ") -> current = null
+            current != null && SIGNING_ERRORS.any { line.lowercase().contains(it) } -> found += current
+        }
+    }
+    return flavors.filter { it in found }.toSet()
+}
+
 // ---------------------------------------------------------------- copying outputs
 
 data class CopyResult(
@@ -381,6 +443,7 @@ data class CopyResult(
     val dirs: Map<String, File>,
 ) {
     val fileCount get() = copied.values.sumOf { it.size }
+    val ok get() = failed.isEmpty() && missing.isEmpty()
 }
 
 /** The APKs Gradle wrote last: the files in `output-metadata.json`, else every `.apk` in the folder. */

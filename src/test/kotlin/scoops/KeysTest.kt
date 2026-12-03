@@ -42,6 +42,17 @@ class KeysTest {
     }
 
     @Test
+    fun `on Windows a keys folder with cmd characters is refused`() {
+        val p = project(optIn)
+        val dir = File(tempDir(), "R&D 100%").apply { mkdirs() }
+        val e = assertFailsWith<ScoopsException> { keysSetup(p, dir.path, noEnv, emptyGradleHome(), windows = true) }
+        assertTrue("contains & %" in e.message!!, e.message)
+        assertTrue("Scoops setting" in e.message!!, e.message)
+        // macOS and Linux run gradlew directly, without a shell: the same folder is fine there.
+        assertEquals(dir, keysSetup(p, dir.path, noEnv, emptyGradleHome(), windows = false).keysDir)
+    }
+
+    @Test
     fun `missing folder throws with its source`() {
         val p = project(optIn)
         val missing = File(tempDir(), "nope")

@@ -18,4 +18,8 @@ All notable changes to Scoops are documented here. The format follows
 - Output folders with placeholders, including `{versionName}` and `{versionCode}`, and a
   `scoops-build-<flavor>.json` build record next to the files.
 - Log file for every scan and build, with passwords masked.
+- A hint when Gradle fails to sign a flavor whose keystore check passed: the Gradle signing config
+  probably reads a different file, alias or password.
+- `--json` for the command-line tool: the result (each flavor's status, version and absolute file
+  paths) as JSON on stdout, with everything else on stderr. Also works with `--list`.
 - Optional daily update check.

@@ -123,6 +123,46 @@ class CliTest {
     }
 
     @Test
+    fun `list with json prints only a JSON array`() {
+        val r = run("--list", "--json", root = project())
+        assertEquals(0, r.code, r.err)
+        assertEquals("""[
+  "brandDE",
+  "brandUK"
+]""", r.out.trim().replace("\r\n", "\n"))
+        assertTrue("Reading flavors..." in r.err)
+    }
+
+    @Test
+    fun `build with json prints the result on stdout and progress on stderr`() {
+        val root = project()
+        writeBuildingGradlew(root)
+        val r = run("--all", "--apk", "--output", "out", "--json", root = root)
+        assertEquals(1, r.code, r.err + r.out)
+        val json = r.out.trim()
+        assertTrue(json.startsWith("{") && json.endsWith("}"), r.out)
+        assertTrue("> Task" !in r.out && "signing used" !in r.out, r.out)
+        assertTrue("signing used ****" in r.err && "pass-de-123" !in r.err)
+
+        assertTrue(""""ok": false""" in json, json)
+        assertEquals(listOf("brandDE", "brandUK"), jsonStrings(json, "flavor"))
+        assertEquals(listOf("failed", "built"), jsonStrings(json, "status"))
+        val apk = File(root, "out/brandUK/app-brandUK-release.apk")
+        assertEquals(listOf(apk.absolutePath), jsonStrings(json, "path"))
+        assertEquals(listOf(File(root, "out/brandUK/scoops-build-brandUK.json").absolutePath), jsonStrings(json, "record"))
+        assertTrue(""""signingMismatch": false""" in json, json)
+        assertTrue(File(jsonStrings(json, "log").single()).isFile)
+    }
+
+    @Test
+    fun `json and dry run do not mix`() {
+        val r = run("--all", "--json", "--dry-run", root = project())
+        assertEquals(1, r.code)
+        assertEquals("", r.out)
+        assertEquals("error: --json works with a build or --list, not with --dry-run", r.err.trim())
+    }
+
+    @Test
     fun `interactive answers`() {
         val flavors = listOf("a", "b", "c")
         assertEquals(listOf("a", "c"), parseFlavorAnswer("1, 3", flavors))

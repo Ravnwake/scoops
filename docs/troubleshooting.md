@@ -39,6 +39,21 @@ at something that is not a keystore.
 Scoops and the Gradle snippets use one password for both. Change the key password to the store
 password with `keytool -keypasswd`, or adapt your Gradle script and expect this check to fail.
 
+## Gradle could not sign it, but Scoops' keystore check passed
+
+Scoops opened the keystore with the alias and password from `scoops.properties` and
+`keystores.properties`, but Gradle failed to sign the flavor ("Keystore was tampered with", "Failed to
+read key", "No key with alias" and similar). Gradle's signing config reads something else. Common
+causes: it reads a different or renamed properties file, uses another `keyAlias`, or points
+`storeFile` at another keystore. Make the signing config read the same file and values; see
+[Keystores](project-setup/keystores.md).
+
+## Windows: the release keys folder path contains & or %
+
+On Windows Gradle starts through `cmd.exe`, which treats `& | < > ^ %` specially, so a keys folder
+path with one of them (for example `C:\R&D\keys`) cannot be passed to Gradle safely. Scoops stops
+before running anything. Rename or move the folder. macOS is not affected.
+
 ## 401 from a private Maven feed
 
 A 401 or 403 in the log while Gradle downloads dependencies is a **Gradle credentials** issue, not
