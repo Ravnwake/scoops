@@ -48,6 +48,12 @@ causes: it reads a different or renamed properties file, uses another `keyAlias`
 `storeFile` at another keystore. Make the signing config read the same file and values; see
 [Keystores](project-setup/keystores.md).
 
+## Windows: the release keys folder path contains & or %
+
+On Windows Gradle starts through `cmd.exe`, which treats `& | < > ^ %` specially, so a keys folder
+path with one of them (for example `C:\R&D\keys`) cannot be passed to Gradle safely. Scoops stops
+before running anything. Rename or move the folder. macOS is not affected.
+
 ## 401 from a private Maven feed
 
 A 401 or 403 in the log while Gradle downloads dependencies is a **Gradle credentials** issue, not
