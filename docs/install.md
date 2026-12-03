@@ -20,8 +20,8 @@ Download the latest release from GitHub Releases (later: the website's download 
 
 Run the MSI. It installs Scoops with a Start menu entry, and newer MSIs upgrade older installs.
 
-The MSI is signed through the SignPath Foundation (once approved). A new release can still show a
-SmartScreen warning until it has built up reputation: click **More info**, then **Run anyway**.
+The MSI is not code-signed yet, so Windows shows a "Windows protected your PC" (SmartScreen) warning:
+click **More info**, then **Run anyway**.
 
 ## macOS
 
