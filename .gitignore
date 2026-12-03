@@ -12,6 +12,7 @@ website/.docusaurus/
 BUILD_PROMPT.md
 WEBSITE_PROMPT.md
 HANDOFF.md
+ROADMAP.md
 
 # Local demo Android project for trying Scoops (throwaway keystores)
 demo-project/
