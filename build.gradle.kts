@@ -125,7 +125,8 @@ compose.desktop {
             packageVersion = project.version.toString()
             description = "Builds many signed Android release flavors in one Gradle run"
             vendor = "Ravnwake"
-            licenseFile.set(project.file("LICENSE"))
+            // No licenseFile: it adds an "Agree" step to the DMG and the MSI. MIT needs no click-through;
+            // LICENSE is in the repo and the About dialog names the license.
             // java.net.http: update check. jdk.charsets: Windows console charsets (cp437, cp850...).
             // jdk.crypto.ec: EC keys in keystores on JDK 17.
             modules("java.desktop", "java.instrument", "jdk.unsupported", "jdk.crypto.ec", "java.net.http", "jdk.charsets")
