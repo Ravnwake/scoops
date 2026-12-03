@@ -30,6 +30,7 @@ and the same saved settings.
   checks the inputs first. See [Keystores](project-setup/keystores.md).
 - It does not read your `build.gradle`. The flavor aliases in `scoops.properties` and your Gradle
   signing configs must agree.
-- It does not upload to Google Play or any store.
+- It does not upload to Google Play or any store. Use it together with fastlane for that; see
+  [Scoops and fastlane](fastlane.md).
 
 Scoops is not related to Scoop, the Windows package manager.
