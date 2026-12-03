@@ -176,9 +176,12 @@ fun buildRecordJson(r: BuildRecord): String = JsonWriter().obj {
     }
 }.toString() + "\n"
 
+/** `scoops-build-<flavor>.json` in [dir]. */
+fun buildRecordFile(dir: File, flavor: String): File = File(dir, "scoops-build-${safeFolderPart(flavor)}.json")
+
 /** Writes `scoops-build-<flavor>.json` into [dir]. */
 fun writeBuildRecord(dir: File, record: BuildRecord): File {
-    val f = File(dir, "scoops-build-${safeFolderPart(record.flavor)}.json")
+    val f = buildRecordFile(dir, record.flavor)
     f.writeText(buildRecordJson(record))
     return f
 }

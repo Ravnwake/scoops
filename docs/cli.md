@@ -8,7 +8,7 @@ sidebar_position: 7
 
 ```text
 scoops [--project DIR] [--flavors a,b | --all] [--apk] [--aab] [--output DIR] [--keys DIR]
-       [--java-home DIR] [--workers N] [--list] [--dry-run]
+       [--java-home DIR] [--workers N] [--list] [--dry-run] [--json]
 scoops --help | --version | --check-update
 ```
 
@@ -26,6 +26,7 @@ On Windows the command is `scoops.bat`; it behaves the same.
 | `--workers N` | Gradle `--max-workers`. Default 2. |
 | `--list` | Print the flavors and exit. |
 | `--dry-run` | Run every check and print the Gradle command, without building. |
+| `--json` | Print the result as JSON on stdout, for scripts and fastlane. Everything else goes to stderr. With `--list`, a JSON array of flavors. Not with `--dry-run`. See [JSON output](#json-output). |
 | `--check-update` | Say whether a newer Scoops exists, and exit. The CLI never checks on its own. |
 | `--version`, `--help` | |
 
@@ -52,6 +53,46 @@ Copied brandUK 2.3.1 (231) -> /path/build/queued-releases/brandUK
 Copied brandZA 2.3.1 (231) -> /path/build/queued-releases/brandZA
 Log: /Users/you/.scoops/logs/ShopApp-20260304-143005-build.log
 ```
+
+## JSON output
+
+With `--json`, stdout holds only the result, printed once the build is over, so a script can read it
+directly. The checks, the Gradle output and the `Log:` line go to stderr.
+
+```json
+{
+  "scoopsVersion": "1.0.0",
+  "project": "ShopApp",
+  "buildType": "release",
+  "ok": false,
+  "gitCommit": "6ce4897...",
+  "gitBranch": "main",
+  "gitDirty": false,
+  "log": "/Users/you/.scoops/logs/ShopApp-20260304-143005-build.log",
+  "flavors": [
+    {
+      "flavor": "brandUK",
+      "status": "built",
+      "versionName": "2.3.1",
+      "versionCode": "231",
+      "outputDir": "/path/build/queued-releases/brandUK",
+      "record": "/path/build/queued-releases/brandUK/scoops-build-brandUK.json",
+      "files": [
+        { "name": "app-brandUK-release.aab", "path": "/path/build/queued-releases/brandUK/app-brandUK-release.aab", "bytes": 12345678 }
+      ]
+    },
+    { "flavor": "brandZA", "status": "failed", "signingMismatch": true }
+  ]
+}
+```
+
+- `status` is `built`, `failed` or `no-output`. Flavors are listed in the order they were selected.
+- `signingMismatch` is `true` when Gradle failed with a signing error although the keystore check
+  passed (see [Troubleshooting](troubleshooting.md)).
+- Paths are absolute. The field names match the [build record](output.md); the file hashes are in the
+  record (`record`).
+- If Scoops stops before building (a failed check, an unknown flavor), stdout stays empty, stderr has
+  `error: <message>` and the exit code is 1.
 
 ## Exit codes
 

@@ -30,6 +30,7 @@ data class CliOptions(
     val workers: Int? = null,
     val list: Boolean = false,
     val dryRun: Boolean = false,
+    val json: Boolean = false,
     val help: Boolean = false,
     val version: Boolean = false,
     val checkUpdate: Boolean = false,
@@ -53,6 +54,8 @@ val CLI_HELP = """
       --workers N       Gradle workers (default 2)
       --list            Print the project's flavors and exit
       --dry-run         Check everything and print the Gradle command, but do not build
+      --json            Print the result (or the --list flavors) as JSON on stdout; everything
+                        else goes to stderr
       --check-update    Tell whether a newer Scoops exists, and exit
       --version         Print the version
       --help            Show this help
@@ -88,6 +91,7 @@ fun parseCliArgs(args: List<String>): CliOptions {
             )
             "--list" -> o.copy(list = true)
             "--dry-run" -> o.copy(dryRun = true)
+            "--json" -> o.copy(json = true)
             "--help", "-h" -> o.copy(help = true)
             "--version" -> o.copy(version = true)
             "--check-update" -> o.copy(checkUpdate = true)
@@ -96,6 +100,7 @@ fun parseCliArgs(args: List<String>): CliOptions {
         i++
     }
     if (o.all && o.flavors != null) throw ScoopsException("use --flavors or --all, not both")
+    if (o.json && o.dryRun) throw ScoopsException("--json works with a build or --list, not with --dry-run")
     return o
 }
 
@@ -128,17 +133,18 @@ fun runCli(args: List<String>, io: CliIo): Int = try {
 
 private fun cli(args: List<String>, io: CliIo): Int {
     val opts = parseCliArgs(args)
-    val out = io.out
-    if (opts.help) { out.println(CLI_HELP); return 0 }
-    if (opts.version) { out.println("scoops ${ScoopsVersion.current}"); return 0 }
+    if (opts.help) { io.out.println(CLI_HELP); return 0 }
+    if (opts.version) { io.out.println("scoops ${ScoopsVersion.current}"); return 0 }
     if (opts.checkUpdate) {
         val update = checkForUpdate(ScoopsVersion.current, io.http)
-        out.println(
+        io.out.println(
             if (update != null) "Scoops ${update.latest} is available: ${update.downloadUrl}"
             else "Scoops is up to date (${ScoopsVersion.current})"
         )
         return 0
     }
+    // With --json, stdout carries only the JSON; progress and Gradle output go to stderr.
+    val out = if (opts.json) io.err else io.out
 
     // 1. Project, JDK, SDK, keys, git.
     val project = AndroidProject.open(resolveUserPath(opts.project ?: ".", File(".").absoluteFile, io.home))
@@ -175,7 +181,8 @@ private fun cli(args: List<String>, io: CliIo): Int {
     settings.setPrefs(project.root, settings.prefs(project.root).copy(cachedFlavors = flavors))
     settings.save()
     if (opts.list) {
-        flavors.forEach(out::println)
+        if (opts.json) io.out.println(JsonWriter().arr { flavors.forEach { value(null, it) } })
+        else flavors.forEach(out::println)
         return 0
     }
 
@@ -257,5 +264,56 @@ private fun cli(args: List<String>, io: CliIo): Int {
     for (flavor in result.missing) { out.println("$flavor: no output found"); log.line("$flavor: no output found") }
     log.close()
     out.println("Log: ${log.file}")
-    return if (result.failed.isEmpty() && result.missing.isEmpty()) 0 else 1
+    if (opts.json) io.out.println(buildResultJson(project, selected, result, signing, git.state, log.file))
+    return if (result.ok) 0 else 1
 }
+
+/**
+ * The `--json` result: one entry per selected flavor, in order. Built flavors use the build record's
+ * field names, plus absolute paths; file hashes stay in the build record (`record`).
+ */
+fun buildResultJson(
+    project: AndroidProject,
+    flavors: List<String>,
+    result: CopyResult,
+    signingFailures: Set<String>,
+    git: GitState?,
+    log: File,
+): String = JsonWriter().obj {
+    value("scoopsVersion", ScoopsVersion.current)
+    value("project", project.name)
+    value("buildType", project.config.buildType)
+    value("ok", result.ok)
+    value("gitCommit", git?.commit)
+    value("gitBranch", git?.branch)
+    value("gitDirty", git?.let { it.dirtyFiles > 0 })
+    value("log", log.absolutePath)
+    arr("flavors") {
+        for (flavor in flavors) obj {
+            value("flavor", flavor)
+            val dir = result.dirs[flavor]
+            val files = result.copied[flavor]
+            when {
+                dir != null && files != null -> {
+                    value("status", "built")
+                    value("versionName", result.versions[flavor]?.versionName)
+                    value("versionCode", result.versions[flavor]?.versionCode)
+                    value("outputDir", dir.absolutePath)
+                    value("record", buildRecordFile(dir, flavor).absolutePath)
+                    arr("files") {
+                        for (f in files) obj {
+                            value("name", f.name)
+                            value("path", f.absolutePath)
+                            value("bytes", f.length())
+                        }
+                    }
+                }
+                flavor in result.missing -> value("status", "no-output")
+                else -> {
+                    value("status", "failed")
+                    value("signingMismatch", flavor in signingFailures)
+                }
+            }
+        }
+    }
+}.toString()

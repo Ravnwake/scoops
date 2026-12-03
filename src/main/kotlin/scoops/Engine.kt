@@ -426,6 +426,7 @@ data class CopyResult(
     val dirs: Map<String, File>,
 ) {
     val fileCount get() = copied.values.sumOf { it.size }
+    val ok get() = failed.isEmpty() && missing.isEmpty()
 }
 
 /** The APKs Gradle wrote last: the files in `output-metadata.json`, else every `.apk` in the folder. */
