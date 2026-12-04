@@ -427,8 +427,14 @@ class AppState(
         startKeystoreCheck()
     }
 
-    /** Checks every flavor's keystore in the background (through the cache). Does not block the inputs. */
-    fun startKeystoreCheck(clearCache: Boolean = false): Job? {
+    /** The **Check keystores** button: every flavor, selected or not, without the cache, summed up in the status. */
+    fun checkKeystores(): Job? = startKeystoreCheck(clearCache = true, report = true)
+
+    /**
+     * Checks every flavor's keystore in the background (through the cache). Does not block the inputs.
+     * With [report], the status sums up the result, so a click always gets an answer.
+     */
+    fun startKeystoreCheck(clearCache: Boolean = false, report: Boolean = false): Job? {
         val p = project ?: return null
         val list = flavors.toList()
         if (clearCache) keystoreCache.clear()
@@ -445,8 +451,20 @@ class AppState(
                     checkFlavors(p, list, outputTemplate, LocalDateTime.now(), k, keystoreCache, home, checkOutput = false)
                 }
                 for (c in checks) flavorStatus[c.flavor] = c.toStatus(verbose = false)
-            } catch (_: Exception) {
-                // A broken keystores file shows up again on Check only / Build.
+                if (report) {
+                    val problems = checks.count { it.problems.isNotEmpty() }
+                    val warnings = checks.count { it.problems.isEmpty() && it.warnings.isNotEmpty() }
+                    val parts = listOfNotNull(
+                        "${checks.size - problems - warnings} OK",
+                        warnings.takeIf { it > 0 }?.let { "$it with a warning" },
+                        problems.takeIf { it > 0 }?.let { "$it with a problem" },
+                    )
+                    val result = if (problems + warnings == 0) "all OK" else parts.joinToString(", ")
+                    setStatus("Checked ${checks.size} keystore(s): $result.", error = problems > 0)
+                }
+            } catch (e: Exception) {
+                // Quietly in the background: a broken keystores file shows up again on Check only / Build.
+                if (report) setStatus("Keystore check failed: ${e.message ?: e.javaClass.simpleName}", error = true)
             } finally {
                 checkingKeystores = false
             }
@@ -908,7 +926,7 @@ private fun FlavorsCard(state: AppState, modifier: Modifier) {
                     style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 QuietButton("All", enabled = enabled) { state.selectAllVisible() }
                 QuietButton("None", enabled = enabled) { state.selectNoneVisible() }
-                QuietButton("Check keystores", enabled = enabled && state.flavors.isNotEmpty()) { state.startKeystoreCheck(clearCache = true) }
+                QuietButton("Check keystores", enabled = enabled && state.flavors.isNotEmpty()) { state.checkKeystores() }
             }
             CompactField(state.filter, { state.filter = it }, "Filter flavors", Modifier.fillMaxWidth())
             val listState = rememberLazyListState()

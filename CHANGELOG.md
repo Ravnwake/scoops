@@ -27,6 +27,11 @@ All notable changes to Scoops are documented here. The format follows
   runs Gradle. It names the JDK used and the fixes (`jdkVersion`, a matching JDK, or
   `kotlin { jvmToolchain(17) }`); `--json` has `jvmTargetMismatch`.
 
+### Fixed
+
+- **Check keystores** now answers in the status line ("Checked 8 keystore(s): all OK."), counting
+  every flavor, selected or not. Before, a click gave no sign it had run.
+
 ## [1.0.0] - 2026-12-03
 
 ### Added
