@@ -133,6 +133,25 @@ class AppStateTest {
     }
 
     @Test
+    fun `scoops properties edits apply on the next check without reopening`() = runBlocking {
+        val root = buildableProject()
+        val s = state()
+        assertNotNull(s.openProject(root.path)).join()
+        s.keystoreJob?.join()
+        s.selected.add("brandUK")
+        assertEquals(false, s.project?.config?.fastlane)
+        File(root, CONFIG_FILE).appendText("\nfastlane=true\njdkVersion=${Runtime.version().feature()}\n")
+        assertNotNull(s.check()).join()
+        assertEquals(true, s.project?.config?.fastlane)
+        assertEquals(Runtime.version().feature(), s.jdkCheck?.required)
+        assertTrue(s.log.any { "$CONFIG_FILE changed, reloaded." in it }, s.log.joinToString("\n"))
+
+        File(root, CONFIG_FILE).appendText("module=nope\n")
+        assertNull(s.check())
+        assertTrue(s.statusError && s.status.startsWith("Module folder not found"), s.status)
+    }
+
+    @Test
     fun `validation messages`() = runBlocking {
         val s = state()
         assertNull(s.check())

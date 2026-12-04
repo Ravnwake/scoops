@@ -9,6 +9,10 @@ sidebar_position: 1
 `scoops.properties` lives in the Android project root and is **committed**: it holds no secrets.
 If it is missing, Scoops stops with "Missing `<path>`. Add it to the project root."
 
+The app reads it again on every **Check only**, **Build** and **Refresh flavors**, so an edit applies
+straight away, without reopening the project; the log says "scoops.properties changed, reloaded." The
+command-line tool reads it on every run.
+
 ```properties
 module=app
 buildType=release

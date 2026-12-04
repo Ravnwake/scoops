@@ -31,6 +31,8 @@ All notable changes to Scoops are documented here. The format follows
 
 - **Check keystores** now answers in the status line ("Checked 8 keystore(s): all OK."), counting
   every flavor, selected or not. Before, a click gave no sign it had run.
+- Edits to `scoops.properties` apply on the next **Check only**, **Build** or **Refresh flavors**.
+  Before, the app kept the settings from when the project was opened until it was opened again.
 
 ## [1.0.0] - 2026-12-03
 
