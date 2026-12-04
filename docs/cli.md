@@ -80,7 +80,7 @@ directly. The checks, the Gradle output and the `Log:` line go to stderr.
 
 ```json
 {
-  "scoopsVersion": "1.0.0",
+  "scoopsVersion": "1.1.0",
   "project": "ShopApp",
   "buildType": "release",
   "ok": false,
@@ -138,7 +138,7 @@ Write `keystores.properties` from secrets at runtime (never echo it), then run t
     KEYSTORES_PROPERTIES: ${{ secrets.KEYSTORES_PROPERTIES }}
   run: |
     printf '%s' "$KEYSTORES_PROPERTIES" > keystores.properties
-    curl -fsSLo scoops.zip https://github.com/Ravnwake/scoops/releases/download/v1.0.0/scoops-cli-1.0.0.zip
+    curl -fsSLo scoops.zip https://github.com/Ravnwake/scoops/releases/download/v1.1.0/scoops-cli-1.1.0.zip
     unzip -q scoops.zip -d "$RUNNER_TEMP"
     "$RUNNER_TEMP/scoops/bin/scoops" --flavors brandUK,brandZA --aab --output build/release-out
 ```
