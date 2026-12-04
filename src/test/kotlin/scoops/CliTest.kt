@@ -174,6 +174,26 @@ class CliTest {
     }
 
     @Test
+    fun `notes are written for built flavors with a versionCode`() {
+        val root = project()
+        writeBuildingGradlew(root)
+        File(root, "app/build/intermediates/merged_manifests/brandUKRelease/AndroidManifest.xml").apply { parentFile.mkdirs() }
+            .writeText("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="231" android:versionName="2.3.1"/>""")
+        val notes = File(tempDir(), "notes.txt").apply { writeText("Faster checkout.\n") }
+
+        val missing = run("--all", "--apk", "--notes", File(notes.parentFile, "nope.txt").path, root = root)
+        assertEquals(1, missing.code)
+        assertTrue(missing.err.startsWith("error: release notes file not found"), missing.err)
+
+        val r = run("--all", "--apk", "--output", "out", "--notes", notes.path, "--json", root = root)
+        val changelog = File(root, "fastlane/metadata/android/brandUK/en-US/changelogs/231.txt")
+        assertEquals("Faster checkout.", changelog.readText())
+        assertEquals(listOf(changelog.absolutePath), jsonStrings(r.out, "releaseNotes"))
+        assertTrue("Release notes brandUK -> " in r.err, r.err)
+        assertEquals(1, run("--list", "--notes", notes.path, root = root).code)
+    }
+
+    @Test
     fun `json and dry run do not mix`() {
         val r = run("--all", "--json", "--dry-run", root = project())
         assertEquals(1, r.code)

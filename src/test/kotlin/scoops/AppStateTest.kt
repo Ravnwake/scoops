@@ -51,6 +51,8 @@ class AppStateTest {
         assertTrue(s.log.any { it.startsWith("Copied brandUK -> ") }, s.log.toString())
         assertTrue(s.log.none { "pass-de-123" in it })
         assertEquals(listOf("brandUK"), s.history.map { it.flavor })
+        assertTrue(s.builtVersionCodes.isEmpty()) // the fake build has no versionCode
+        assertEquals(listOf("brandUK"), s.builtWithoutCode)
 
         // Saved per project, and restored on the next open.
         val prefs = Settings(File(home, ".scoops/settings.properties")).prefs(root)
@@ -76,6 +78,29 @@ class AppStateTest {
         File(root, KEYSTORES_FILE).setLastModified(System.currentTimeMillis() + 5_000)
         assertNotNull(s.startKeystoreCheck(clearCache = true)).join()
         assertEquals(Mark.ERROR, s.flavorStatus["brandDE"]?.mark)
+    }
+
+    @Test
+    fun `release notes after a build`() = runBlocking {
+        val root = buildableProject()
+        File(root, "app/build/intermediates/merged_manifests/brandUKRelease/AndroidManifest.xml").apply { parentFile.mkdirs() }
+            .writeText("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="231"/>""")
+        val s = state()
+        assertNotNull(s.openProject(root.path)).join()
+        assertNull(s.openReleaseNotes()) // nothing built yet
+        s.selected.add("brandUK")
+        s.aab = false
+        assertNotNull(s.build()).join()
+        assertEquals(mapOf("brandUK" to "231"), s.builtVersionCodes)
+
+        assertNotNull(s.openReleaseNotes()).join()
+        assertNotNull(s.notesDraft) // not a git repo here, so the draft is empty
+        assertNotNull(s.saveReleaseNotes("Faster checkout.")).join()
+        assertNull(s.notesDraft)
+        assertEquals("Faster checkout.", File(root, "fastlane/metadata/android/brandUK/en-US/changelogs/231.txt").readText())
+        assertNotNull(s.openReleaseNotes()).join()
+        assertEquals("Saved release notes", s.notesDraft?.source)
+        assertEquals("Faster checkout.", s.notesDraft?.text)
     }
 
     @Test

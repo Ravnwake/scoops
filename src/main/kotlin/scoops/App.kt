@@ -37,6 +37,7 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -171,6 +172,13 @@ class AppState(
     /** The open project's builds, newest first. */
     var history by mutableStateOf<List<HistoryEntry>>(emptyList()); private set
     val historyFolder: File get() = historyDir(home)
+
+    /** Flavors of the last build that have a versionCode, so release notes can be written for them. */
+    var builtVersionCodes by mutableStateOf<Map<String, String>>(emptyMap()); private set
+    /** Flavors of the last build without a versionCode (no changelog file for them). */
+    var builtWithoutCode by mutableStateOf<List<String>>(emptyList()); private set
+    /** The release notes being edited, or null when the dialog is closed. */
+    var notesDraft by mutableStateOf<NotesDraft?>(null); private set
 
     // Updates
     var update by mutableStateOf<UpdateInfo?>(null); private set
@@ -332,6 +340,7 @@ class AppState(
 
             flavorStatus.clear()
             outputFolders = emptyList()
+            builtVersionCodes = emptyMap(); builtWithoutCode = emptyList()
             loadHistory(p)
             detectedJdks = findJdks(jdkLocations(home, env))
             refreshJdk()
@@ -525,6 +534,8 @@ class AppState(
                 }
                 for (f in result.missing) flavorStatus[f] = FlavorStatus(Mark.ERROR, listOf(StatusLine("No output found.", Mark.ERROR)))
                 outputFolders = result.dirs.values.toList()
+                builtVersionCodes = result.versionCodes()
+                builtWithoutCode = result.copied.keys.filter { it !in builtVersionCodes }
                 loadHistory(p)
                 if (result.failed.isEmpty() && result.missing.isEmpty()) {
                     setStatus("Done. Copied ${result.fileCount} file(s).")
@@ -539,6 +550,34 @@ class AppState(
                 runLog.close()
             }
         }
+    }
+
+    // ---------------------------------------------------------------- release notes
+
+    /** Opens the notes for the last build: the saved ones if there are any (unless [fromGit]), else a git draft. */
+    fun openReleaseNotes(fromGit: Boolean = false): Job? {
+        val p = project ?: return null
+        val codes = builtVersionCodes.takeIf { it.isNotEmpty() } ?: return null
+        return runBusy("Drafting release notes...") {
+            val saved = if (fromGit) null else savedReleaseNotes(p.root, codes)
+            notesDraft = saved?.let { NotesDraft(it, "Saved release notes") } ?: draftReleaseNotes(p.root, codes.keys, history)
+            setStatus("")
+        }
+    }
+
+    fun saveReleaseNotes(text: String): Job? {
+        val p = project ?: return null
+        val codes = builtVersionCodes
+        return runBusy("Saving release notes...") {
+            val files = writeReleaseNotes(p.root, codes, text)
+            files.forEach { (flavor, f) -> logLine("Release notes $flavor -> $f") }
+            notesDraft = null
+            setStatus("Release notes saved for ${files.size} flavor(s).")
+        }
+    }
+
+    fun closeReleaseNotes() {
+        notesDraft = null
     }
 
     private fun loadHistory(p: AndroidProject) {
@@ -949,12 +988,51 @@ private fun ActionsRow(state: AppState) {
         SecondaryButton("Check only", enabled = enabled && state.project != null) { state.check() }
         SecondaryButton("Cancel", enabled = state.busy) { state.cancel() }
         Spacer(Modifier.weight(1f))
+        QuietButton("Release notes", enabled = enabled && state.builtVersionCodes.isNotEmpty()) { state.openReleaseNotes() }
         QuietButton("History", enabled = state.project != null) { historyOpen = true }
         SecondaryButton("Open output folder", enabled = state.outputFolders.isNotEmpty()) {
             state.outputFolderToOpen()?.let(::openWithDesktop)
         }
     }
     if (historyOpen) HistoryDialog(state) { historyOpen = false }
+    state.notesDraft?.let { ReleaseNotesDialog(state, it) }
+}
+
+@Composable
+private fun ReleaseNotesDialog(state: AppState, draft: NotesDraft) {
+    var text by remember(draft) { mutableStateOf(draft.text) }
+    val length = notesLength(text)
+    val tooLong = length > PLAY_NOTES_LIMIT
+    val error = MaterialTheme.colorScheme.error
+    AlertDialog(
+        onDismissRequest = { if (!state.busy) state.closeReleaseNotes() },
+        confirmButton = { PrimaryButton("Save", enabled = !state.busy && text.isNotBlank()) { state.saveReleaseNotes(text) } },
+        dismissButton = { QuietButton("Cancel", enabled = !state.busy) { state.closeReleaseNotes() } },
+        title = { Text("Release notes") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Helper(draft.source + ". Edit before saving.")
+                    Spacer(Modifier.weight(1f))
+                    QuietButton("Draft from git", enabled = !state.busy) { state.openReleaseNotes(fromGit = true) }
+                }
+                OutlinedTextField(
+                    text, { text = it }, Modifier.fillMaxWidth(), minLines = 8, maxLines = 12,
+                    textStyle = MaterialTheme.typography.bodyMedium, isError = tooLong, shape = ControlShape,
+                )
+                Row {
+                    if (tooLong) Helper("Google Play allows $PLAY_NOTES_LIMIT characters. Shorten the notes before uploading.", error)
+                    Spacer(Modifier.weight(1f))
+                    Helper("$length / $PLAY_NOTES_LIMIT", if (tooLong) error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val targets = state.builtVersionCodes.entries.joinToString(", ") { (f, code) -> "$f ($code)" }
+                Helper("Saved as fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt for $targets.")
+                if (state.builtWithoutCode.isNotEmpty()) {
+                    Helper("No versionCode found for ${state.builtWithoutCode.joinToString(", ")}, so no notes are written for them.", StatusColors.warning)
+                }
+            }
+        },
+    )
 }
 
 @Composable

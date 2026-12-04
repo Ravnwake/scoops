@@ -32,6 +32,7 @@ data class CliOptions(
     val dryRun: Boolean = false,
     val json: Boolean = false,
     val history: Boolean = false,
+    val notes: String? = null,
     val help: Boolean = false,
     val version: Boolean = false,
     val checkUpdate: Boolean = false,
@@ -53,6 +54,8 @@ val CLI_HELP = """
       --keys DIR        Release keys folder for this run (projects that use one)
       --java-home DIR   JDK that starts Gradle, for this run
       --workers N       Gradle workers (default 2)
+      --notes FILE      Release notes: write FILE to each built flavor's
+                        fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt
       --list            Print the project's flavors and exit
       --dry-run         Check everything and print the Gradle command, but do not build
       --json            Print the result (or the --list flavors) as JSON on stdout; everything
@@ -96,6 +99,7 @@ fun parseCliArgs(args: List<String>): CliOptions {
             "--dry-run" -> o.copy(dryRun = true)
             "--json" -> o.copy(json = true)
             "--history" -> o.copy(history = true)
+            "--notes" -> o.copy(notes = value(name, inline))
             "--help", "-h" -> o.copy(help = true)
             "--version" -> o.copy(version = true)
             "--check-update" -> o.copy(checkUpdate = true)
@@ -105,6 +109,7 @@ fun parseCliArgs(args: List<String>): CliOptions {
     }
     if (o.all && o.flavors != null) throw ScoopsException("use --flavors or --all, not both")
     if (o.history && (o.all || o.list || o.dryRun)) throw ScoopsException("--history works on its own, with --project, --flavors or --json")
+    if (o.notes != null && (o.list || o.history)) throw ScoopsException("--notes goes with a build, not with --list or --history")
     if (o.json && o.dryRun) throw ScoopsException("--json works with a build or --list, not with --dry-run")
     return o
 }
@@ -154,6 +159,15 @@ private fun cli(args: List<String>, io: CliIo): Int {
     // 1. Project, JDK, SDK, keys, git.
     val project = AndroidProject.open(resolveUserPath(opts.project ?: ".", File(".").absoluteFile, io.home))
     if (opts.history) return printHistory(project, opts, io)
+    // Read the release notes before anything slow, so a wrong path fails fast.
+    val notes = opts.notes?.let { path ->
+        val f = resolveUserPath(path, File(".").absoluteFile, io.home)
+        if (!f.isFile) throw ScoopsException("release notes file not found: $f")
+        f.readText(Charsets.UTF_8)
+    }
+    if (notes != null && notesTooLong(notes)) {
+        out.println("warning: the release notes are ${notesLength(notes)} characters; Google Play allows $PLAY_NOTES_LIMIT")
+    }
     val settings = Settings(io.settingsFile)
     val saved = settings.prefs(project.root)
     val config = project.config
@@ -268,9 +282,17 @@ private fun cli(args: List<String>, io: CliIo): Int {
         if (flavor in signing) { out.println("  hint: $SIGNING_MISMATCH_HINT"); log.line("  hint: $SIGNING_MISMATCH_HINT") }
     }
     for (flavor in result.missing) { out.println("$flavor: no output found"); log.line("$flavor: no output found") }
+    val notesFiles = if (notes == null) emptyMap() else {
+        for (flavor in result.copied.keys.filter { it !in result.versionCodes() }) {
+            out.println("$flavor: no versionCode found, release notes not written"); log.line("$flavor: no versionCode found, release notes not written")
+        }
+        writeReleaseNotes(project.root, result.versionCodes(), notes).onEach { (flavor, f) ->
+            out.println("Release notes $flavor -> $f"); log.line("Release notes $flavor -> $f")
+        }
+    }
     log.close()
     out.println("Log: ${log.file}")
-    if (opts.json) io.out.println(buildResultJson(project, selected, result, signing, git.state, log.file))
+    if (opts.json) io.out.println(buildResultJson(project, selected, result, signing, git.state, log.file, notesFiles))
     return if (result.ok) 0 else 1
 }
 
@@ -285,6 +307,7 @@ fun buildResultJson(
     signingFailures: Set<String>,
     git: GitState?,
     log: File,
+    releaseNotes: Map<String, File> = emptyMap(),
 ): String = JsonWriter().obj {
     value("scoopsVersion", ScoopsVersion.current)
     value("project", project.name)
@@ -306,6 +329,7 @@ fun buildResultJson(
                     value("versionCode", result.versions[flavor]?.versionCode)
                     value("outputDir", dir.absolutePath)
                     value("record", buildRecordFile(dir, flavor).absolutePath)
+                    value("releaseNotes", releaseNotes[flavor]?.absolutePath)
                     arr("files") {
                         for (f in files) obj {
                             value("name", f.name)

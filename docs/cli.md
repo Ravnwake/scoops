@@ -8,7 +8,7 @@ sidebar_position: 7
 
 ```text
 scoops [--project DIR] [--flavors a,b | --all] [--apk] [--aab] [--output DIR] [--keys DIR]
-       [--java-home DIR] [--workers N] [--list] [--dry-run] [--json]
+       [--java-home DIR] [--workers N] [--notes FILE] [--list] [--dry-run] [--json]
 scoops --history [--project DIR] [--flavors a,b] [--json]
 scoops --help | --version | --check-update
 ```
@@ -25,6 +25,7 @@ On Windows the command is `scoops.bat`; it behaves the same.
 | `--keys DIR` | Release keys folder for this run (not saved). |
 | `--java-home DIR` | JDK for this run (not saved). |
 | `--workers N` | Gradle `--max-workers`. Default 2. |
+| `--notes FILE` | Release notes: after the build, write the file's text to each built flavor's `fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt`. A missing file is an error before anything runs; over 500 characters is a warning. See [Release notes](fastlane.md#release-notes). |
 | `--list` | Print the flavors and exit. |
 | `--dry-run` | Run every check and print the Gradle command, without building. |
 | `--json` | Print the result as JSON on stdout, for scripts and fastlane. Everything else goes to stderr. With `--list`, a JSON array of flavors. Not with `--dry-run`. See [JSON output](#json-output). |
@@ -89,6 +90,7 @@ directly. The checks, the Gradle output and the `Log:` line go to stderr.
       "versionCode": "231",
       "outputDir": "/path/build/queued-releases/brandUK",
       "record": "/path/build/queued-releases/brandUK/scoops-build-brandUK.json",
+      "releaseNotes": "/path/fastlane/metadata/android/brandUK/en-US/changelogs/231.txt",
       "files": [
         { "name": "app-brandUK-release.aab", "path": "/path/build/queued-releases/brandUK/app-brandUK-release.aab", "bytes": 12345678 }
       ]
@@ -101,6 +103,7 @@ directly. The checks, the Gradle output and the `Log:` line go to stderr.
 - `status` is `built`, `failed` or `no-output`. Flavors are listed in the order they were selected.
 - `signingMismatch` is `true` when Gradle failed with a signing error although the keystore check
   passed (see [Troubleshooting](troubleshooting.md)).
+- `releaseNotes` is the changelog file written by `--notes`, or `null`.
 - Paths are absolute. The field names match the [build record](output.md); the file hashes are in the
   record (`record`).
 - If Scoops stops before building (a failed check, an unknown flavor), stdout stays empty, stderr has
