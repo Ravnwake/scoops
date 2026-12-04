@@ -36,9 +36,9 @@ Scoops shows a hint under the failed flavors (and `jvmTargetMismatch` in `--json
 Fix it either way:
 
 - **In Scoops, no Gradle change:** set `jdkVersion=17` (Java's number) in
-  [`scoops.properties`](project-setup/scoops-properties.md) so auto-detect picks a JDK 17 for everyone,
-  or choose a JDK 17 in **JDK for Gradle** (`--java-home`) on your machine. See
-  [JDK and Android SDK](project-setup/jdk-and-sdk.md).
+  [`scoops.properties`](project-setup/scoops-properties.md) so auto-detect picks a JDK 17 for everyone
+  (the next Check only or Build picks it up), or choose a JDK 17 in **JDK for Gradle** (`--java-home`)
+  on your machine. See [JDK and Android SDK](project-setup/jdk-and-sdk.md).
 - **In the project, as Kotlin suggests:** give Kotlin and Java the same toolchain in the module's
   `build.gradle`, so the build no longer depends on which JDK starts Gradle:
 

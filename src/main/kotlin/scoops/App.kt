@@ -367,7 +367,8 @@ class AppState(
     }
 
     fun refreshFlavors(): Job? {
-        val p = project ?: return openProject()
+        if (project == null) return openProject()
+        val p = reloadProject() ?: return null
         return runBusy("Reading flavors...") { c ->
             scan(p, c)
             savePrefs()
@@ -508,9 +509,29 @@ class AppState(
         return pre
     }
 
+    /**
+     * Reads `scoops.properties` again (and re-checks the project folder), so edits apply on the next Check only,
+     * Build or Refresh flavors without reopening the project. Null, with the error in the status, if it no
+     * longer opens.
+     */
+    private fun reloadProject(): AndroidProject? {
+        val p = project ?: return null
+        val fresh = try {
+            AndroidProject.open(p.root)
+        } catch (e: ScoopsException) {
+            setStatus(e.message?.capitalizeMessage() ?: "The project could not be opened.", error = true)
+            return null
+        }
+        if (fresh.config != p.config) {
+            project = fresh
+            logLine("$CONFIG_FILE changed, reloaded.")
+        }
+        return project
+    }
+
     fun check(): Job? {
         validate()?.let { setStatus(it, error = true); return null }
-        val p = project!!
+        val p = reloadProject() ?: return null
         savePrefs()
         return runBusy("Checking...") {
             val pre = runPreflight(p)
@@ -526,7 +547,7 @@ class AppState(
     /** Builds the selected flavors; first asks via [debuggableWarning] unless [debuggableConfirmed]. */
     fun build(debuggableConfirmed: Boolean = false): Job? {
         validate()?.let { setStatus(it, error = true); return null }
-        val p = project!!
+        val p = reloadProject() ?: return null
         if (!debuggableConfirmed) debuggableInGradle(p)?.let { debuggableWarning = it; return null }
         savePrefs()
         return runBusy("Checking before the build...") { c ->
