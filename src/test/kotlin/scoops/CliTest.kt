@@ -112,6 +112,10 @@ class CliTest {
         assertTrue(File(dest, "scoops-build-brandUK.json").isFile)
         assertTrue(!File(root, "out/brandDE").exists())
         assertTrue(r.out.lines().any { it == "brandDE: failed" }, r.out)
+        assertEquals(
+            listOf("Scoops: brandUK built (1/2 flavor(s) done)", "Scoops: brandDE failed (1/2 flavor(s) done, 1 failed)"),
+            r.out.lines().filter { it.startsWith("Scoops: ") }, r.out,
+        )
         assertTrue("signing used ****" in r.out)
         assertTrue("pass-de-123" !in r.out)
         val logLine = r.out.lines().first { it.startsWith("Log: ") }
@@ -151,7 +155,62 @@ class CliTest {
         assertEquals(listOf(apk.absolutePath), jsonStrings(json, "path"))
         assertEquals(listOf(File(root, "out/brandUK/scoops-build-brandUK.json").absolutePath), jsonStrings(json, "record"))
         assertTrue(""""signingMismatch": false""" in json, json)
+        assertTrue(""""debuggable": false""" in json, json)
+        assertTrue(""""jvmTargetMismatch": false""" in json, json)
         assertTrue(File(jsonStrings(json, "log").single()).isFile)
+    }
+
+    @Test
+    fun `a debuggable release is a warning before and after the build`() {
+        val root = project()
+        writeBuildingGradlew(root)
+        File(root, "app/build.gradle").writeText("android {\n  buildTypes {\n    release {\n      debuggable true\n    }\n  }\n}\n")
+        File(root, "app/build/intermediates/merged_manifests/brandUKRelease/AndroidManifest.xml").apply { parentFile.mkdirs() }
+            .writeText("""<manifest><application android:debuggable="true"/></manifest>""")
+        val r = run("--all", "--apk", "--output", "out", "--json", root = root)
+        assertEquals(1, r.code, r.err + r.out) // brandDE fails in the fake Gradle; the warning does not stop the build
+        assertTrue("WARN build.gradle line 4 makes the release build debuggable. $DEBUGGABLE_HINT" in r.err, r.err)
+        assertTrue("brandUK: warning: debuggable build." in r.err, r.err)
+        assertTrue(""""debuggable": true""" in r.out, r.out)
+    }
+
+    @Test
+    fun `history lists builds newest first`() {
+        val root = project()
+        assertEquals("No builds recorded for Cli Project yet.", run("--history", root = root).out.trim())
+        writeBuildingGradlew(root)
+        run("--all", "--apk", "--output", "out", root = root)
+
+        val r = run("--history", root = root)
+        assertEquals(0, r.code, r.err)
+        val line = r.out.trim().lines().single()
+        assertTrue("  brandUK  " in line && File(root, "out/brandUK").absolutePath in line, line)
+        assertEquals("No builds recorded for Cli Project yet.", run("--history", "--flavors", "brandDE", root = root).out.trim())
+
+        val json = run("--history", "--json", root = root).out.trim()
+        assertTrue(json.startsWith("[") && json.endsWith("]"), json)
+        assertEquals(listOf("brandUK"), jsonStrings(json, "flavor"))
+        assertEquals(1, run("--history", "--all", root = root).code)
+    }
+
+    @Test
+    fun `notes are written for built flavors with a versionCode`() {
+        val root = project()
+        writeBuildingGradlew(root)
+        File(root, "app/build/intermediates/merged_manifests/brandUKRelease/AndroidManifest.xml").apply { parentFile.mkdirs() }
+            .writeText("""<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:versionCode="231" android:versionName="2.3.1"/>""")
+        val notes = File(tempDir(), "notes.txt").apply { writeText("Faster checkout.\n") }
+
+        val missing = run("--all", "--apk", "--notes", File(notes.parentFile, "nope.txt").path, root = root)
+        assertEquals(1, missing.code)
+        assertTrue(missing.err.startsWith("error: release notes file not found"), missing.err)
+
+        val r = run("--all", "--apk", "--output", "out", "--notes", notes.path, "--json", root = root)
+        val changelog = File(home, ".scoops/releases/Cli Project/brandUK/en-US/changelogs/231.txt")
+        assertEquals("Faster checkout.", changelog.readText())
+        assertEquals(listOf(changelog.absolutePath), jsonStrings(r.out, "releaseNotes"))
+        assertTrue("Release notes brandUK -> " in r.err, r.err)
+        assertEquals(1, run("--list", "--notes", notes.path, root = root).code)
     }
 
     @Test

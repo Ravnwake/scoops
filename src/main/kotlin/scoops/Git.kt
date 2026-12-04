@@ -18,9 +18,9 @@ data class GitState(
 
 data class GitCheck(val state: GitState?, val note: String?, val warnings: List<String>)
 
-private data class GitResult(val exit: Int, val out: String)
+internal data class GitResult(val exit: Int, val out: String)
 
-private fun git(gitExe: File, dir: File, vararg args: String): GitResult {
+internal fun git(gitExe: File, dir: File, vararg args: String): GitResult {
     val p = ProcessBuilder(listOf(gitExe.path, "-C", dir.path) + args)
         .redirectErrorStream(true).start()
     p.outputStream.close()

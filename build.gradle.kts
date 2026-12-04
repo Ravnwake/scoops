@@ -19,7 +19,7 @@ plugins {
 }
 
 // The one version source. Keep it MAJOR.MINOR.BUILD: MSI accepts nothing else.
-version = "1.0.0"
+version = "1.1.0"
 
 repositories {
     mavenCentral()
@@ -29,6 +29,9 @@ repositories {
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation("org.jetbrains.compose.material3:material3:1.12.0-alpha03")
+    // The small core set (Icons.Default.*). Frozen at 1.7.3 upstream but still the supported artifact;
+    // material-icons-extended is ~35 MB and would bloat the installers.
+    implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
     testImplementation(kotlin("test"))
 }
 

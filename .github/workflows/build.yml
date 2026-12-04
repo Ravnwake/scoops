@@ -63,7 +63,7 @@ jobs:
         id: upload-msi
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: msi-unsigned
+          name: scoops-msi-unsigned
           path: build/compose/binaries/main/msi/*.msi
           if-no-files-found: error
 
@@ -98,7 +98,7 @@ jobs:
         if: runner.os == 'Windows' && env.SIGNPATH == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: msi-signed
+          name: scoops-msi-signed
           path: build/signed-msi/*.msi
           if-no-files-found: error
 
@@ -106,7 +106,7 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cli-zip
+          name: scoops-cli-zip
           path: build/distributions/scoops-cli-*.zip
           if-no-files-found: error
 
@@ -182,7 +182,7 @@ jobs:
         if: runner.os == 'macOS'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dmg-${{ matrix.name }}
+          name: scoops-dmg-${{ matrix.name }}
           path: build/compose/binaries/main/dmg/Scoops-*-*.dmg
           if-no-files-found: error
 
@@ -224,14 +224,14 @@ jobs:
       - name: Collect release files
         run: |
           mkdir release
-          if ls artifacts/msi-signed/*.msi >/dev/null 2>&1; then
-            cp artifacts/msi-signed/*.msi release/
+          if ls artifacts/scoops-msi-signed/*.msi >/dev/null 2>&1; then
+            cp artifacts/scoops-msi-signed/*.msi release/
             echo "Windows MSI: signed." >> "$GITHUB_STEP_SUMMARY"
           else
-            cp artifacts/msi-unsigned/*.msi release/
+            cp artifacts/scoops-msi-unsigned/*.msi release/
             echo "Windows MSI: **unsigned**." >> "$GITHUB_STEP_SUMMARY"
           fi
-          cp artifacts/dmg-macos-arm64/*.dmg artifacts/dmg-macos-x64/*.dmg artifacts/cli-zip/*.zip release/
+          cp artifacts/scoops-dmg-macos-arm64/*.dmg artifacts/scoops-dmg-macos-x64/*.dmg artifacts/scoops-cli-zip/*.zip release/
           (cd release && sha256sum * > SHA256SUMS.txt)
           ls -l release
           cat release/SHA256SUMS.txt

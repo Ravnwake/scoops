@@ -39,7 +39,10 @@ the list. Each row ends with its keystore mark:
 - ⚠ amber: a warning, such as a certificate that expires soon
 - ✗ red: a problem that blocks the build, explained under the row
 
-**Check keystores** forgets the cached results and checks every flavor again.
+**Check keystores** forgets the cached results and checks every flavor's keystore again, selected or
+not, and the status line sums it up: "Checked 8 keystore(s): all OK." or "7 OK, 1 with a
+warning". Scoops also checks them by itself when a project opens and before every build, and
+re-opens a keystore when it or `keystores.properties` changes.
 
 ## Options and JDK
 
@@ -53,7 +56,13 @@ JDK Scoops found. See [JDK and SDK](project-setup/jdk-and-sdk.md).
 **Check only** runs every check, shows each flavor's result under its row and prints the Gradle
 command in the log, without building. **Build** does the same checks and, if all pass, runs Gradle,
 then copies the outputs. Nothing is built when any check fails. **Cancel** stops Gradle and its
-child processes.
+child processes. While Gradle runs, the status shows how many flavors are done.
+
+If the module's `build.gradle` (or `build.gradle.kts`) turns `debuggable` on for the build type, for
+example `debuggable true` in `release { }`, **Build** first asks: **Cancel** or **Build anyway**.
+**Check only** shows it as a warning. Scoops reads the file as text, so a value set through a variable
+or a plugin is missed. After the build, Scoops also checks each flavor's merged manifest for
+`android:debuggable="true"`, which catches every way of turning it on, and marks those flavors ⚠.
 
 After a build, **Open output folder** opens the output folder (their shared parent if there are
 several). **Open log file** opens the full log of the last scan or build.

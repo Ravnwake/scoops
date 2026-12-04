@@ -6,6 +6,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.util.UUID
 
 /** Every user-facing failure. */
 class ScoopsException(message: String) : Exception(message)
@@ -314,8 +315,25 @@ fun preflight(
 
 // ---------------------------------------------------------------- Gradle
 
+/** `brandUKRelease`: the variant name in Gradle's folder names. Task names use it capitalized. */
+fun variantName(flavor: String, buildType: String): String = flavor + buildType.capitalizeFirst()
+
+/**
+ * Tells which of [flavors] a Gradle task belongs to, by the variant in its name. Longest variant first,
+ * so `assembleBrandUKPlusRelease` is never taken for `brandUK`.
+ */
+class VariantMatcher(flavors: Collection<String>, buildType: String) {
+    private val variants = flavors.map { it to variantName(it, buildType).capitalizeFirst() }.sortedByDescending { it.second.length }
+
+    /** The flavor of a task name or path (`:app:packageBrandUKRelease`), or null. */
+    fun flavorOf(task: String): String? {
+        val name = task.substringAfterLast(':')
+        return variants.firstOrNull { name.contains(it.second) }?.first
+    }
+}
+
 fun flavorTasks(project: AndroidProject, flavor: String, apk: Boolean, aab: Boolean): List<String> {
-    val variant = flavor.capitalizeFirst() + project.config.buildType.capitalizeFirst()
+    val variant = variantName(flavor, project.config.buildType).capitalizeFirst()
     return listOfNotNull(
         if (apk) "${project.modulePath}:assemble$variant" else null,
         if (aab) "${project.modulePath}:bundle$variant" else null,
@@ -357,18 +375,50 @@ class TaskOutcomes(val outcomes: Map<String, String?>) {
     companion object {
         private val LINE = Regex("""^> Task (:\S+)(?: (UP-TO-DATE|FROM-CACHE|NO-SOURCE|SKIPPED|FAILED))?$""")
 
+        /** The task path and outcome of a `> Task` line, else null. */
+        fun task(line: String): Pair<String, String?>? =
+            LINE.find(line.trim())?.let { it.groupValues[1] to it.groups[2]?.value }
+
         fun parse(lines: Iterable<String>): TaskOutcomes {
             val map = linkedMapOf<String, String?>()
             for (line in lines) {
-                val m = LINE.find(line.trim()) ?: continue
-                val path = m.groupValues[1]
-                val status = m.groups[2]?.value
+                val (path, status) = task(line) ?: continue
                 // A later FAILED line wins over the first "started" line.
                 if (status != null || path !in map) map[path] = status
             }
             return TaskOutcomes(map)
         }
     }
+}
+
+/**
+ * Progress while Gradle runs, from its `> Task` lines: a flavor is done once each of its requested tasks
+ * has appeared, and failed as soon as any task of its variant fails. The final result still comes from
+ * [succeededFlavors]. Gradle builds several flavors at once, so the count can jump.
+ */
+class BuildProgress(private val tasksByFlavor: Map<String, List<String>>, buildType: String) {
+    private val matcher = VariantMatcher(tasksByFlavor.keys, buildType)
+    private val seen = mutableSetOf<String>()
+    val done = linkedSetOf<String>()
+    val failed = linkedSetOf<String>()
+    val total get() = tasksByFlavor.size
+
+    /** Reads one Gradle line. Returns the flavor it finished or failed, else null. */
+    fun line(line: String): String? {
+        val (task, status) = TaskOutcomes.task(line) ?: return null
+        val flavor = matcher.flavorOf(task) ?: return null
+        if (flavor in done || flavor in failed) return null
+        if (status == "FAILED") { failed += flavor; return flavor }
+        seen += task
+        if (tasksByFlavor.getValue(flavor).all { it in seen }) { done += flavor; return flavor }
+        return null
+    }
+
+    /** `3/8 flavor(s) done, 1 failed`. */
+    fun summary(): String = "${done.size}/$total flavor(s) done" + if (failed.isEmpty()) "" else ", ${failed.size} failed"
+
+    /** `brandUK built (3/8 flavor(s) done)` for the flavor [line] just returned. */
+    fun event(flavor: String): String = "$flavor ${if (flavor in failed) "failed" else "built"} (${summary()})"
 }
 
 /**
@@ -414,23 +464,58 @@ private val SIGNING_ERRORS = listOf(
  * already checked these keystores, so a signing error here means Gradle reads something else.
  */
 fun signingFailures(lines: List<String>, flavors: List<String>, buildType: String): Set<String> {
-    val variants = flavors.map { it to it.capitalizeFirst() + buildType.capitalizeFirst() }
-        .sortedByDescending { it.second.length }
+    val matcher = VariantMatcher(flavors, buildType)
     val found = mutableSetOf<String>()
     var current: String? = null
     for (raw in lines) {
         val line = raw.trim()
         val task = FAILED_TASK.find(line)?.groupValues?.get(1)
         when {
-            task != null -> {
-                val name = task.substringAfterLast(':')
-                current = variants.firstOrNull { name.contains(it.second) }?.first
-            }
+            task != null -> current = matcher.flavorOf(task)
             line.startsWith("* ") -> current = null
             current != null && SIGNING_ERRORS.any { line.lowercase().contains(it) } -> found += current
         }
     }
     return flavors.filter { it in found }.toSet()
+}
+
+/** Java's and Kotlin's JVM targets from Gradle's "Inconsistent JVM-target compatibility" error. */
+data class JvmTargetMismatch(val java: String, val kotlin: String)
+
+private val JVM_TARGET_MISMATCH =
+    Regex("""Inconsistent JVM-target compatibility detected for tasks '(\S+)' \(([\d.]+)\) and '(\S+)' \(([\d.]+)\)""", RegexOption.IGNORE_CASE)
+
+/**
+ * Flavors whose build failed because Java and Kotlin compile for different JVM versions. Without a
+ * `jvmTarget` or toolchain, Kotlin follows the JDK that runs Gradle, so a newer JDK than the project is
+ * built with elsewhere causes it. A task without a selected variant in its name (a library module's
+ * `compileReleaseKotlin`) counts for every flavor.
+ */
+fun jvmTargetMismatches(lines: List<String>, flavors: List<String>, buildType: String): Map<String, JvmTargetMismatch> {
+    val matcher = VariantMatcher(flavors, buildType)
+    val found = linkedMapOf<String, JvmTargetMismatch>()
+    for (line in lines) {
+        val m = JVM_TARGET_MISMATCH.find(line) ?: continue
+        val (task1, target1, task2, target2) = m.destructured
+        val mismatch = if (task1.endsWith("Kotlin")) JvmTargetMismatch(target2, target1) else JvmTargetMismatch(target1, target2)
+        val flavor = matcher.flavorOf(task1) ?: matcher.flavorOf(task2)
+        if (flavor != null) found.putIfAbsent(flavor, mismatch) else flavors.forEach { found.putIfAbsent(it, mismatch) }
+    }
+    return flavors.filter { it in found }.associateWith { found.getValue(it) }
+}
+
+fun jvmTargetHint(m: JvmTargetMismatch, jdk: JdkInfo?): String =
+    "Java compiles for JVM ${m.java} but Kotlin for ${m.kotlin}: without a Kotlin jvmTarget, Kotlin follows the JDK " +
+        "that runs Gradle${jdk?.let { " (here JDK ${it.feature})" } ?: ""}. Set jdkVersion=${m.java} in $CONFIG_FILE or " +
+        "choose a JDK ${m.java} for Gradle, or add kotlin { jvmToolchain(${m.java}) } to the module's build.gradle."
+
+/** What to show under each failed flavor, by flavor: a signing mismatch and/or a JVM-target mismatch. */
+fun failureHints(lines: List<String>, flavors: List<String>, buildType: String, jdk: JdkInfo?): Map<String, List<String>> {
+    val signing = signingFailures(lines, flavors, buildType)
+    val jvm = jvmTargetMismatches(lines, flavors, buildType)
+    return flavors.associateWith { f ->
+        listOfNotNull(SIGNING_MISMATCH_HINT.takeIf { f in signing }, jvm[f]?.let { jvmTargetHint(it, jdk) })
+    }.filterValues { it.isNotEmpty() }
 }
 
 // ---------------------------------------------------------------- copying outputs
@@ -441,9 +526,15 @@ data class CopyResult(
     val missing: List<String>,
     val versions: Map<String, FlavorVersion?>,
     val dirs: Map<String, File>,
+    /** Built flavors whose merged manifest has `android:debuggable="true"`. */
+    val debuggable: List<String> = emptyList(),
 ) {
     val fileCount get() = copied.values.sumOf { it.size }
     val ok get() = failed.isEmpty() && missing.isEmpty()
+
+    /** Built flavors that have a versionCode, which names their changelog file. */
+    fun versionCodes(): Map<String, String> =
+        copied.keys.mapNotNull { f -> versions[f]?.versionCode?.let { f to it } }.toMap()
 }
 
 /** The APKs Gradle wrote last: the files in `output-metadata.json`, else every `.apk` in the folder. */
@@ -477,7 +568,9 @@ fun copyOutputs(
     val missing = mutableListOf<String>()
     val versions = linkedMapOf<String, FlavorVersion?>()
     val dirs = linkedMapOf<String, File>()
+    val debuggable = mutableListOf<String>()
     val buildType = project.config.buildType
+    val buildId = UUID.randomUUID().toString() // groups this build's history lines
 
     for (flavor in flavors) {
         if (flavor !in succeeded) {
@@ -509,18 +602,25 @@ fun copyOutputs(
                 Files.copy(src.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 target
             }
-            writeBuildRecord(
-                dest,
-                BuildRecord(ScoopsVersion.current, project.name, flavor, buildType, version, git, OffsetDateTime.now(), out),
-            )
+            val record = BuildRecord(ScoopsVersion.current, project.name, flavor, buildType, version, git, OffsetDateTime.now(), out)
+            writeBuildRecord(dest, record)
+            try {
+                appendHistory(record, dest, project.root, home, buildId)
+            } catch (e: IOException) {
+                onLog("$flavor: could not write the build history: ${e.message}")
+            }
             copied[flavor] = out
             dirs[flavor] = dest
             val v = version?.label()?.let { " $it" } ?: ""
             onLog("Copied $flavor$v -> $dest")
+            if (builtDebuggable(project, flavor)) {
+                debuggable += flavor
+                onLog("$flavor: warning: debuggable build. $DEBUGGABLE_HINT")
+            }
         } catch (e: IOException) {
             onLog("$flavor: copy failed: ${e.message}")
             failed += flavor
         }
     }
-    return CopyResult(copied, failed, missing, versions, dirs)
+    return CopyResult(copied, failed, missing, versions, dirs, debuggable)
 }

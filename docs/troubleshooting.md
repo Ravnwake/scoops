@@ -24,6 +24,33 @@ The JDK is newer than the project's Gradle version can run on. Pick an older JDK
 Gradle** (or `--java-home`), set `jdkVersion` in `scoops.properties`, or upgrade the Gradle wrapper.
 Scoops warns about this before the build.
 
+## Inconsistent JVM-target compatibility
+
+Gradle stops with "Inconsistent JVM-target compatibility detected for tasks
+'compileBrandUKReleaseJavaWithJavac' (17) and 'compileBrandUKReleaseKotlin' (24)". Java compiles for
+the version in `compileOptions`, but when the module sets no Kotlin `jvmTarget` or toolchain, Kotlin
+compiles for the JDK that runs Gradle. So it works in Android Studio (whose Gradle JDK matches) and fails
+when Scoops starts Gradle with a newer JDK, for example JDK 25, which Kotlin turns into target 24.
+Scoops shows a hint under the failed flavors (and `jvmTargetMismatch` in `--json`).
+
+Fix it either way:
+
+- **In Scoops, no Gradle change:** set `jdkVersion=17` (Java's number) in
+  [`scoops.properties`](project-setup/scoops-properties.md) so auto-detect picks a JDK 17 for everyone
+  (the next Check only or Build picks it up), or choose a JDK 17 in **JDK for Gradle** (`--java-home`)
+  on your machine. See [JDK and Android SDK](project-setup/jdk-and-sdk.md).
+- **In the project, as Kotlin suggests:** give Kotlin and Java the same toolchain in the module's
+  `build.gradle`, so the build no longer depends on which JDK starts Gradle:
+
+  ```groovy
+  kotlin {
+      jvmToolchain(17)
+  }
+  ```
+
+  (`kotlin { jvmToolchain(17) }` in `build.gradle.kts` too.) Gradle then compiles with a JDK 17,
+  downloading one if a toolchain resolver is set up.
+
 ## Keystore could not be opened: wrong password or damaged file
 
 The `<flavor>.password` in `keystores.properties` does not open the keystore, or `storeFile` points

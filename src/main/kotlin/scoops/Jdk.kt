@@ -1,7 +1,6 @@
 package scoops
 
 import java.io.File
-import java.util.Properties
 
 data class JdkInfo(val home: File, val feature: Int, val fullVersion: String, val label: String)
 
@@ -22,8 +21,8 @@ fun readJdk(home: File, label: String = home.name): JdkInfo? {
     val release = File(dir, "release")
     if (!release.isFile) return null
     if (!File(dir, "bin/java").isFile && !File(dir, "bin/java.exe").isFile) return null
-    val props = Properties()
-    release.inputStream().use { props.load(it) }
+    // A broken release file only means this folder is not a usable JDK.
+    val props = runCatching { readProperties(release) }.getOrNull() ?: return null
     val full = props.getProperty("JAVA_VERSION")?.trim()?.removeSurrounding("\"") ?: return null
     val feature = javaFeatureVersion(full) ?: return null
     return JdkInfo(dir, feature, full, label)

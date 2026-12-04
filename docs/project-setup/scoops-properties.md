@@ -9,6 +9,10 @@ sidebar_position: 1
 `scoops.properties` lives in the Android project root and is **committed**: it holds no secrets.
 If it is missing, Scoops stops with "Missing `<path>`. Add it to the project root."
 
+The app reads it again on every **Check only**, **Build** and **Refresh flavors**, so an edit applies
+straight away, without reopening the project; the log says "scoops.properties changed, reloaded." The
+command-line tool reads it on every run.
+
 ```properties
 module=app
 buildType=release
@@ -21,6 +25,7 @@ keysDirProperty=releaseKeysDir
 keysDirEnv=RELEASE_KEYS_DIR
 keysDirRequired=true
 keystoresInKeysDir=true
+fastlane=true
 ```
 
 | Key | Default | Example | What it does |
@@ -34,6 +39,7 @@ keystoresInKeysDir=true
 | `keysDirEnv` | none | `RELEASE_KEYS_DIR` | Environment variable your Gradle script also reads for the keys folder. |
 | `keysDirRequired` | `false` | `true` | Refuse to build without a keys folder. |
 | `keystoresInKeysDir` | `false` | `true` | Read `keystores.properties` from the keys folder when it has one. |
+| `fastlane` | `false` | `true` | Save release notes in `fastlane/metadata/android` in the project, where fastlane reads them, instead of `~/.scoops/releases`. See [Release notes](../fastlane.md#release-notes). |
 
 Booleans are `true` or `false`; anything other than `true` counts as `false`.
 

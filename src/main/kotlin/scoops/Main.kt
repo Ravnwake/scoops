@@ -31,6 +31,8 @@ data class CliOptions(
     val list: Boolean = false,
     val dryRun: Boolean = false,
     val json: Boolean = false,
+    val history: Boolean = false,
+    val notes: String? = null,
     val help: Boolean = false,
     val version: Boolean = false,
     val checkUpdate: Boolean = false,
@@ -52,10 +54,15 @@ val CLI_HELP = """
       --keys DIR        Release keys folder for this run (projects that use one)
       --java-home DIR   JDK that starts Gradle, for this run
       --workers N       Gradle workers (default 2)
+      --notes FILE      Release notes: write FILE as each built flavor's changelog, in
+                        ~/.scoops/releases/<project>/<flavor>/en-US/changelogs/<versionCode>.txt
+                        (fastlane/metadata/android/... with fastlane=true in scoops.properties)
       --list            Print the project's flavors and exit
       --dry-run         Check everything and print the Gradle command, but do not build
       --json            Print the result (or the --list flavors) as JSON on stdout; everything
                         else goes to stderr
+      --history         Print what Scoops built for the project, newest first (with
+                        --flavors: only those). With --json: the stored history lines
       --check-update    Tell whether a newer Scoops exists, and exit
       --version         Print the version
       --help            Show this help
@@ -92,6 +99,8 @@ fun parseCliArgs(args: List<String>): CliOptions {
             "--list" -> o.copy(list = true)
             "--dry-run" -> o.copy(dryRun = true)
             "--json" -> o.copy(json = true)
+            "--history" -> o.copy(history = true)
+            "--notes" -> o.copy(notes = value(name, inline))
             "--help", "-h" -> o.copy(help = true)
             "--version" -> o.copy(version = true)
             "--check-update" -> o.copy(checkUpdate = true)
@@ -100,6 +109,8 @@ fun parseCliArgs(args: List<String>): CliOptions {
         i++
     }
     if (o.all && o.flavors != null) throw ScoopsException("use --flavors or --all, not both")
+    if (o.history && (o.all || o.list || o.dryRun)) throw ScoopsException("--history works on its own, with --project, --flavors or --json")
+    if (o.notes != null && (o.list || o.history)) throw ScoopsException("--notes goes with a build, not with --list or --history")
     if (o.json && o.dryRun) throw ScoopsException("--json works with a build or --list, not with --dry-run")
     return o
 }
@@ -148,6 +159,16 @@ private fun cli(args: List<String>, io: CliIo): Int {
 
     // 1. Project, JDK, SDK, keys, git.
     val project = AndroidProject.open(resolveUserPath(opts.project ?: ".", File(".").absoluteFile, io.home))
+    if (opts.history) return printHistory(project, opts, io)
+    // Read the release notes before anything slow, so a wrong path fails fast.
+    val notes = opts.notes?.let { path ->
+        val f = resolveUserPath(path, File(".").absoluteFile, io.home)
+        if (!f.isFile) throw ScoopsException("release notes file not found: $f")
+        f.readText(Charsets.UTF_8)
+    }
+    if (notes != null && notesTooLong(notes)) {
+        out.println("warning: the release notes are ${notesLength(notes)} characters; Google Play allows $PLAY_NOTES_LIMIT")
+    }
     val settings = Settings(io.settingsFile)
     val saved = settings.prefs(project.root)
     val config = project.config
@@ -220,6 +241,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
         }
         if (!f.ok && f.warnings.isNotEmpty()) out.println("WARN ${f.flavor} ${f.warnings.joinToString("; ")}")
     }
+    debuggableInGradle(project)?.let { out.println("WARN ${it.message()}. $DEBUGGABLE_HINT") }
     if (!pre.ok) throw ScoopsException("preflight failed, nothing was built")
 
     settings.rememberProject(project.root.path)
@@ -237,6 +259,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
     // Build.
     val log = RunLog.open(project.name, "build", redactor, dir = io.logDir)
     val lines = mutableListOf<String>()
+    val progress = BuildProgress(tasksByFlavor, project.config.buildType)
     val exit = try {
         log.line("$ ${displayCommand(command)}")
         runProcess(project.root, command, env, null) { raw ->
@@ -244,8 +267,9 @@ private fun cli(args: List<String>, io: CliIo): Int {
             lines += line
             out.println(line)
             log.line(line)
+            progress.line(line)?.let { f -> "Scoops: ${progress.event(f)}".let { out.println(it); log.line(it) } }
         }
-    } catch (e: ScoopsException) {
+    } catch (e: Exception) {
         log.close(); throw e
     }
     val succeeded = succeededFlavors(selected, tasksByFlavor, TaskOutcomes.parse(lines), exit)
@@ -257,14 +281,24 @@ private fun cli(args: List<String>, io: CliIo): Int {
         files.forEach { out.println("  $flavor$v: ${it.name}") }
     }
     val signing = signingFailures(lines, selected, project.config.buildType)
+    val jvmTarget = jvmTargetMismatches(lines, selected, project.config.buildType)
+    val hints = failureHints(lines, selected, project.config.buildType, jdk.jdk)
     for (flavor in result.failed) {
         out.println("$flavor: failed"); log.line("$flavor: failed")
-        if (flavor in signing) { out.println("  hint: $SIGNING_MISMATCH_HINT"); log.line("  hint: $SIGNING_MISMATCH_HINT") }
+        hints[flavor].orEmpty().forEach { out.println("  hint: $it"); log.line("  hint: $it") }
     }
     for (flavor in result.missing) { out.println("$flavor: no output found"); log.line("$flavor: no output found") }
+    val notesFiles = if (notes == null) emptyMap() else {
+        for (flavor in result.copied.keys.filter { it !in result.versionCodes() }) {
+            out.println("$flavor: no versionCode found, release notes not written"); log.line("$flavor: no versionCode found, release notes not written")
+        }
+        writeReleaseNotes(project, result.versionCodes(), notes, io.home).onEach { (flavor, f) ->
+            out.println("Release notes $flavor -> $f"); log.line("Release notes $flavor -> $f")
+        }
+    }
     log.close()
     out.println("Log: ${log.file}")
-    if (opts.json) io.out.println(buildResultJson(project, selected, result, signing, git.state, log.file))
+    if (opts.json) io.out.println(buildResultJson(project, selected, result, signing, git.state, log.file, notesFiles, jvmTarget.keys))
     return if (result.ok) 0 else 1
 }
 
@@ -279,6 +313,8 @@ fun buildResultJson(
     signingFailures: Set<String>,
     git: GitState?,
     log: File,
+    releaseNotes: Map<String, File> = emptyMap(),
+    jvmTargetMismatches: Set<String> = emptySet(),
 ): String = JsonWriter().obj {
     value("scoopsVersion", ScoopsVersion.current)
     value("project", project.name)
@@ -298,8 +334,10 @@ fun buildResultJson(
                     value("status", "built")
                     value("versionName", result.versions[flavor]?.versionName)
                     value("versionCode", result.versions[flavor]?.versionCode)
+                    value("debuggable", flavor in result.debuggable)
                     value("outputDir", dir.absolutePath)
                     value("record", buildRecordFile(dir, flavor).absolutePath)
+                    value("releaseNotes", releaseNotes[flavor]?.absolutePath)
                     arr("files") {
                         for (f in files) obj {
                             value("name", f.name)
@@ -312,8 +350,23 @@ fun buildResultJson(
                 else -> {
                     value("status", "failed")
                     value("signingMismatch", flavor in signingFailures)
+                    value("jvmTargetMismatch", flavor in jvmTargetMismatches)
                 }
             }
         }
     }
 }.toString()
+
+/** `--history`: the project's builds, newest first. */
+private fun printHistory(project: AndroidProject, opts: CliOptions, io: CliIo): Int {
+    val entries = readHistory(project.root, project.name, io.home)
+        .filter { opts.flavors == null || it.flavor in opts.flavors }
+    if (opts.json) {
+        io.out.println(if (entries.isEmpty()) "[]" else entries.joinToString(",\n", "[\n", "\n]") { it.json })
+    } else if (entries.isEmpty()) {
+        io.out.println("No builds recorded for ${project.name} yet.")
+    } else {
+        entries.forEach { io.out.println(it.summary()) }
+    }
+    return 0
+}
