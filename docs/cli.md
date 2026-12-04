@@ -102,7 +102,7 @@ directly. The checks, the Gradle output and the `Log:` line go to stderr.
         { "name": "app-brandUK-release.aab", "path": "/path/build/queued-releases/brandUK/app-brandUK-release.aab", "bytes": 12345678 }
       ]
     },
-    { "flavor": "brandZA", "status": "failed", "signingMismatch": true }
+    { "flavor": "brandZA", "status": "failed", "signingMismatch": true, "jvmTargetMismatch": false }
   ]
 }
 ```
@@ -110,6 +110,8 @@ directly. The checks, the Gradle output and the `Log:` line go to stderr.
 - `status` is `built`, `failed` or `no-output`. Flavors are listed in the order they were selected.
 - `signingMismatch` is `true` when Gradle failed with a signing error although the keystore check
   passed (see [Troubleshooting](troubleshooting.md)).
+- `jvmTargetMismatch` is `true` when Gradle failed with "Inconsistent JVM-target compatibility" (see
+  [Troubleshooting](troubleshooting.md#inconsistent-jvm-target-compatibility)).
 - `releaseNotes` is the changelog file written by `--notes`, or `null`.
 - `debuggable` is `true` when the flavor's merged manifest has `android:debuggable="true"`. Scoops
   also prints a `WARN` line before the build when the module's Gradle file makes the build type

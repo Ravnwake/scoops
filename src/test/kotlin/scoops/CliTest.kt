@@ -156,6 +156,7 @@ class CliTest {
         assertEquals(listOf(File(root, "out/brandUK/scoops-build-brandUK.json").absolutePath), jsonStrings(json, "record"))
         assertTrue(""""signingMismatch": false""" in json, json)
         assertTrue(""""debuggable": false""" in json, json)
+        assertTrue(""""jvmTargetMismatch": false""" in json, json)
         assertTrue(File(jsonStrings(json, "log").single()).isFile)
     }
 

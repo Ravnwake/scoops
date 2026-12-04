@@ -281,9 +281,11 @@ private fun cli(args: List<String>, io: CliIo): Int {
         files.forEach { out.println("  $flavor$v: ${it.name}") }
     }
     val signing = signingFailures(lines, selected, project.config.buildType)
+    val jvmTarget = jvmTargetMismatches(lines, selected, project.config.buildType)
+    val hints = failureHints(lines, selected, project.config.buildType, jdk.jdk)
     for (flavor in result.failed) {
         out.println("$flavor: failed"); log.line("$flavor: failed")
-        if (flavor in signing) { out.println("  hint: $SIGNING_MISMATCH_HINT"); log.line("  hint: $SIGNING_MISMATCH_HINT") }
+        hints[flavor].orEmpty().forEach { out.println("  hint: $it"); log.line("  hint: $it") }
     }
     for (flavor in result.missing) { out.println("$flavor: no output found"); log.line("$flavor: no output found") }
     val notesFiles = if (notes == null) emptyMap() else {
@@ -296,7 +298,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
     }
     log.close()
     out.println("Log: ${log.file}")
-    if (opts.json) io.out.println(buildResultJson(project, selected, result, signing, git.state, log.file, notesFiles))
+    if (opts.json) io.out.println(buildResultJson(project, selected, result, signing, git.state, log.file, notesFiles, jvmTarget.keys))
     return if (result.ok) 0 else 1
 }
 
@@ -312,6 +314,7 @@ fun buildResultJson(
     git: GitState?,
     log: File,
     releaseNotes: Map<String, File> = emptyMap(),
+    jvmTargetMismatches: Set<String> = emptySet(),
 ): String = JsonWriter().obj {
     value("scoopsVersion", ScoopsVersion.current)
     value("project", project.name)
@@ -347,6 +350,7 @@ fun buildResultJson(
                 else -> {
                     value("status", "failed")
                     value("signingMismatch", flavor in signingFailures)
+                    value("jvmTargetMismatch", flavor in jvmTargetMismatches)
                 }
             }
         }
