@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
@@ -76,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -87,7 +87,6 @@ import java.awt.Desktop
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
-import java.io.IOException
 import java.net.URI
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -272,7 +271,10 @@ class AppState(
                 withContext(Dispatchers.IO) { block(c) }
             } catch (e: ScoopsException) {
                 if (c.cancelled) setStatus("Cancelled.") else setStatus(e.message ?: "failed", error = true)
-            } catch (e: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Anything else would escape the job and close the app; show it instead.
                 setStatus(e.message ?: e.javaClass.simpleName, error = true)
             } finally {
                 flushLog()
@@ -401,7 +403,11 @@ class AppState(
     /** Re-runs the JDK check (no Gradle run). */
     fun refreshJdk() {
         val p = project ?: return
-        jdkCheck = checkJdk(p.root, p.config, javaHome.ifBlank { settings.javaHome }, env, home) { detectedJdks }
+        jdkCheck = try {
+            checkJdk(p.root, p.config, javaHome.ifBlank { settings.javaHome }, env, home) { detectedJdks }
+        } catch (e: ScoopsException) {
+            JdkCheck(null, "", null, null, listOf(e.message ?: "JDK check failed"), emptyList(), emptyList())
+        }
     }
 
     fun onJavaHomeChange(value: String) {
@@ -463,11 +469,13 @@ class AppState(
                     val result = if (problems + warnings == 0) "all OK" else parts.joinToString(", ")
                     setStatus("Checked ${checks.size} keystore(s): $result.", error = problems > 0)
                 }
+            } catch (e: CancellationException) {
+                throw e // replaced by a newer check, which reports instead
             } catch (e: Exception) {
                 // Quietly in the background: a broken keystores file shows up again on Check only / Build.
                 if (report) setStatus("Keystore check failed: ${e.message ?: e.javaClass.simpleName}", error = true)
             } finally {
-                checkingKeystores = false
+                if (keystoreJob === coroutineContext[Job]) checkingKeystores = false
             }
         }
         keystoreJob = j
@@ -882,9 +890,7 @@ private fun ProjectRow(state: AppState, pickFolder: FolderPicker) {
                     Helper("Module ${p.modulePath}, build type ${p.config.buildType} · ")
                     val sdk = state.sdk
                     if (sdk != null) Helper("SDK ${sdk.dir}") else Helper(SDK_NOT_FOUND, error)
-                    state.git?.state?.let { g ->
-                        Helper(" · git ${g.branch} @ ${g.shortCommit}" + if (g.dirtyFiles > 0) " (${g.dirtyFiles} uncommitted)" else "")
-                    }
+                    state.git?.state?.let { Helper(" · " + it.summary()) }
                 }
                 val gitWarnings = state.git?.warnings.orEmpty()
                 if (gitWarnings.isNotEmpty()) Helper(gitWarnings.joinToString(" · ") { it.capitalizeMessage() }, StatusColors.warning)
@@ -1171,7 +1177,8 @@ private fun HistoryRow(entry: HistoryEntry) {
             Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
         }
         val dir = entry.outputDir
-        if (dir != null && dir.isDirectory) QuietButton("Open folder") { openWithDesktop(dir) }
+        val exists = remember(dir) { dir?.isDirectory == true } // not a disk check on every redraw
+        if (dir != null && exists) QuietButton("Open folder") { openWithDesktop(dir) }
         else Text("Folder gone", style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(end = 10.dp))
     }
 }
@@ -1212,7 +1219,7 @@ private fun LogView(state: AppState, modifier: Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant, ControlShape).padding(8.dp)) {
         SelectionContainer {
             LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp), state = listState) {
-                itemsIndexed(state.log) { _, line -> Text(line, style = style, softWrap = false) }
+                items(state.log) { line -> Text(line, style = style, softWrap = false) }
             }
         }
         VerticalScrollbar(rememberScrollbarAdapter(listState), Modifier.align(Alignment.CenterEnd).fillMaxHeight())

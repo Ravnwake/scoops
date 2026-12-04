@@ -33,6 +33,8 @@ All notable changes to Scoops are documented here. The format follows
   every flavor, selected or not. Before, a click gave no sign it had run.
 - Edits to `scoops.properties` apply on the next **Check only**, **Build** or **Refresh flavors**.
   Before, the app kept the settings from when the project was opened until it was opened again.
+- A malformed `.properties` file, usually a hand-written Windows path such as `sdk.dir=C:\users\...`
+  (read as a broken `\u` escape), now shows which file could not be read instead of closing the app.
 
 ## [1.0.0] - 2026-12-03
 

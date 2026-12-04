@@ -25,8 +25,7 @@ const val KEYSTORES_FILE = "keystores.properties"
 fun loadProjectConfig(projectDir: File): ProjectConfig {
     val file = File(projectDir, CONFIG_FILE)
     require(file.isFile) { "Missing ${file.path}. Add it to the project root." }
-    val props = Properties()
-    file.reader(Charsets.UTF_8).use { props.load(it) }
+    val props = readProperties(file, utf8 = true)
 
     fun value(key: String): String? = props.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() }
     fun flag(key: String): Boolean = value(key)?.equals("true", ignoreCase = true) ?: false
@@ -67,8 +66,7 @@ data class KeystoreEntry(val storeFile: String?, val password: String?) {
  */
 fun loadKeystores(file: File): Map<String, KeystoreEntry> {
     if (!file.isFile) return emptyMap()
-    val props = Properties()
-    file.inputStream().use { props.load(it) }
+    val props = readProperties(file)
     val grouped = mutableMapOf<String, MutableMap<String, String>>()
     for (key in props.stringPropertyNames()) {
         val dot = key.lastIndexOf('.')
@@ -110,7 +108,18 @@ fun parseFlavors(tasksOutput: String, buildType: String): List<String> {
 /** One key from a `gradle.properties` file, or null. */
 fun readGradleProperty(file: File, name: String): String? {
     if (!file.isFile) return null
-    val props = Properties()
-    file.inputStream().use { props.load(it) }
-    return props.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
+    return readProperties(file).getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/**
+ * Loads a `.properties` file: ISO-8859-1 like Gradle and Java read them, or UTF-8 with [utf8]. A malformed
+ * file becomes a [ScoopsException] naming it; the usual cause is a hand-written Windows path, where
+ * `C:\users` reads as a broken `\u` escape.
+ */
+fun readProperties(file: File, utf8: Boolean = false): Properties = Properties().also { props ->
+    try {
+        if (utf8) file.reader(Charsets.UTF_8).use { props.load(it) } else file.inputStream().use { props.load(it) }
+    } catch (e: IllegalArgumentException) {
+        throw ScoopsException("could not read ${file.path}: ${e.message?.trimEnd('.')}. Write backslashes as \\\\ or use /")
+    }
 }
