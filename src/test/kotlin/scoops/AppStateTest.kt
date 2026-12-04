@@ -97,7 +97,7 @@ class AppStateTest {
         assertNotNull(s.notesDraft) // not a git repo here, so the draft is empty
         assertNotNull(s.saveReleaseNotes("Faster checkout.")).join()
         assertNull(s.notesDraft)
-        assertEquals("Faster checkout.", File(root, "fastlane/metadata/android/brandUK/en-US/changelogs/231.txt").readText())
+        assertEquals("Faster checkout.", File(home, ".scoops/releases/Build Project/brandUK/en-US/changelogs/231.txt").readText())
         assertNotNull(s.openReleaseNotes()).join()
         assertEquals("Saved release notes", s.notesDraft?.source)
         assertEquals("Faster checkout.", s.notesDraft?.text)

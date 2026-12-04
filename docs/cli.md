@@ -25,7 +25,7 @@ On Windows the command is `scoops.bat`; it behaves the same.
 | `--keys DIR` | Release keys folder for this run (not saved). |
 | `--java-home DIR` | JDK for this run (not saved). |
 | `--workers N` | Gradle `--max-workers`. Default 2. |
-| `--notes FILE` | Release notes: after the build, write the file's text to each built flavor's `fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt`. A missing file is an error before anything runs; over 500 characters is a warning. See [Release notes](fastlane.md#release-notes). |
+| `--notes FILE` | Release notes: after the build, write the file's text as each built flavor's `<versionCode>.txt` changelog, in `~/.scoops/releases/<project>/...` or, with `fastlane=true` in `scoops.properties`, in `fastlane/metadata/android/...`. A missing file is an error before anything runs; over 500 characters is a warning. See [Release notes](fastlane.md#release-notes). |
 | `--list` | Print the flavors and exit. |
 | `--dry-run` | Run every check and print the Gradle command, without building. |
 | `--json` | Print the result as JSON on stdout, for scripts and fastlane. Everything else goes to stderr. With `--list`, a JSON array of flavors. Not with `--dry-run`. See [JSON output](#json-output). |

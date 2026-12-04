@@ -186,7 +186,7 @@ class CliTest {
         assertTrue(missing.err.startsWith("error: release notes file not found"), missing.err)
 
         val r = run("--all", "--apk", "--output", "out", "--notes", notes.path, "--json", root = root)
-        val changelog = File(root, "fastlane/metadata/android/brandUK/en-US/changelogs/231.txt")
+        val changelog = File(home, ".scoops/releases/Cli Project/brandUK/en-US/changelogs/231.txt")
         assertEquals("Faster checkout.", changelog.readText())
         assertEquals(listOf(changelog.absolutePath), jsonStrings(r.out, "releaseNotes"))
         assertTrue("Release notes brandUK -> " in r.err, r.err)

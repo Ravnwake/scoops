@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -29,6 +30,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -179,6 +181,8 @@ class AppState(
     var builtWithoutCode by mutableStateOf<List<String>>(emptyList()); private set
     /** The release notes being edited, or null when the dialog is closed. */
     var notesDraft by mutableStateOf<NotesDraft?>(null); private set
+    /** Where release notes are saved, for display (see [changelogPattern]). */
+    val notesPattern: String get() = project?.let { changelogPattern(it, home) }.orEmpty()
 
     // Updates
     var update by mutableStateOf<UpdateInfo?>(null); private set
@@ -559,7 +563,7 @@ class AppState(
         val p = project ?: return null
         val codes = builtVersionCodes.takeIf { it.isNotEmpty() } ?: return null
         return runBusy("Drafting release notes...") {
-            val saved = if (fromGit) null else savedReleaseNotes(p.root, codes)
+            val saved = if (fromGit) null else savedReleaseNotes(p, codes, home)
             notesDraft = saved?.let { NotesDraft(it, "Saved release notes") } ?: draftReleaseNotes(p.root, codes.keys, history)
             setStatus("")
         }
@@ -569,7 +573,7 @@ class AppState(
         val p = project ?: return null
         val codes = builtVersionCodes
         return runBusy("Saving release notes...") {
-            val files = writeReleaseNotes(p.root, codes, text)
+            val files = writeReleaseNotes(p, codes, text, home)
             files.forEach { (flavor, f) -> logLine("Release notes $flavor -> $f") }
             notesDraft = null
             setStatus("Release notes saved for ${files.size} flavor(s).")
@@ -666,6 +670,7 @@ fun SecondaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) 
 @Composable
 fun QuietButton(text: String, enabled: Boolean = true, onClick: () -> Unit) =
     TextButton(onClick, Modifier.height(ControlHeight), enabled = enabled, shape = ControlShape,
+        border = ButtonDefaults.outlinedButtonBorder(enabled),
         contentPadding = PaddingValues(horizontal = 10.dp)) { Text(text, maxLines = 1) }
 
 /** A 40dp text field with its label above the box. */
@@ -875,7 +880,7 @@ private fun FlavorsCard(state: AppState, modifier: Modifier) {
     val enabled = !state.busy
     OutlinedCard(modifier, shape = ControlShape) {
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Flavors (${state.selected.size} of ${state.flavors.size} selected)",
                     style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 QuietButton("All", enabled = enabled) { state.selectAllVisible() }
@@ -983,15 +988,19 @@ private fun JdkRow(state: AppState) {
 private fun ActionsRow(state: AppState) {
     val enabled = !state.busy
     var historyOpen by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        PrimaryButton("Build ${state.selected.size} flavor(s)", enabled = enabled && state.project != null) { state.build() }
-        SecondaryButton("Check only", enabled = enabled && state.project != null) { state.check() }
-        SecondaryButton("Cancel", enabled = state.busy) { state.cancel() }
-        Spacer(Modifier.weight(1f))
-        QuietButton("Release notes", enabled = enabled && state.builtVersionCodes.isNotEmpty()) { state.openReleaseNotes() }
-        QuietButton("History", enabled = state.project != null) { historyOpen = true }
-        SecondaryButton("Open output folder", enabled = state.outputFolders.isNotEmpty()) {
-            state.outputFolderToOpen()?.let(::openWithDesktop)
+    // Two groups, at both ends; on a narrow window the second wraps below instead of squeezing.
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("Build ${state.selected.size} flavor(s)", enabled = enabled && state.project != null) { state.build() }
+            SecondaryButton("Check only", enabled = enabled && state.project != null) { state.check() }
+            SecondaryButton("Cancel", enabled = state.busy) { state.cancel() }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuietButton("Release notes", enabled = enabled && state.builtVersionCodes.isNotEmpty()) { state.openReleaseNotes() }
+            QuietButton("History", enabled = state.project != null) { historyOpen = true }
+            QuietButton("Open output folder", enabled = state.outputFolders.isNotEmpty()) {
+                state.outputFolderToOpen()?.let(::openWithDesktop)
+            }
         }
     }
     if (historyOpen) HistoryDialog(state) { historyOpen = false }
@@ -1011,9 +1020,8 @@ private fun ReleaseNotesDialog(state: AppState, draft: NotesDraft) {
         title = { Text("Release notes") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Helper(draft.source + ". Edit before saving.")
-                    Spacer(Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { Helper(draft.source + ". Edit before saving.") }
                     QuietButton("Draft from git", enabled = !state.busy) { state.openReleaseNotes(fromGit = true) }
                 }
                 OutlinedTextField(
@@ -1026,7 +1034,10 @@ private fun ReleaseNotesDialog(state: AppState, draft: NotesDraft) {
                     Helper("$length / $PLAY_NOTES_LIMIT", if (tooLong) error else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 val targets = state.builtVersionCodes.entries.joinToString(", ") { (f, code) -> "$f ($code)" }
-                Helper("Saved as fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt for $targets.")
+                Helper("Saved as ${state.notesPattern} for $targets.")
+                if (state.project?.config?.fastlane == false) {
+                    Helper("Using fastlane? Set fastlane=true in $CONFIG_FILE to save them in fastlane/metadata/android instead.")
+                }
                 if (state.builtWithoutCode.isNotEmpty()) {
                     Helper("No versionCode found for ${state.builtWithoutCode.joinToString(", ")}, so no notes are written for them.", StatusColors.warning)
                 }

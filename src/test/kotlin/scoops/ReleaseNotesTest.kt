@@ -5,6 +5,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -94,13 +95,32 @@ class ReleaseNotesTest {
     }
 
     @Test
-    fun `write, read back and count`() {
-        val root = tempDir()
-        assertNull(savedReleaseNotes(root, mapOf("brandUK" to "231")))
-        val files = writeReleaseNotes(root, mapOf("brandUK" to "231", "brandZA" to "232"), "  Fixes\n")
-        assertEquals(File(root, "fastlane/metadata/android/brandUK/en-US/changelogs/231.txt"), files["brandUK"])
+    fun `without fastlane the notes go to the scoops folder`() {
+        val home = tempDir("home")
+        val p = AndroidProject.open(fakeProject(File(tempDir(), "Shop")))
+        assertNull(savedReleaseNotes(p, mapOf("brandUK" to "231"), home))
+        val files = writeReleaseNotes(p, mapOf("brandUK" to "231", "brandZA" to "232"), "  Fixes\n", home)
+        assertEquals(File(home, ".scoops/releases/Shop/brandUK/en-US/changelogs/231.txt"), files["brandUK"])
         assertEquals("Fixes", files.getValue("brandZA").readText())
-        assertEquals("Fixes", savedReleaseNotes(root, mapOf("brandUK" to "231")))
+        assertEquals("Fixes", savedReleaseNotes(p, mapOf("brandUK" to "231"), home))
+        assertFalse(File(p.root, "fastlane").exists())
+        assertEquals(listOf("~", ".scoops", "releases", "Shop", "<flavor>", "en-US", "changelogs", "<versionCode>.txt").joinToString(File.separator),
+            changelogPattern(p, home))
+    }
+
+    @Test
+    fun `with fastlane=true the notes go to fastlane's metadata folder`() {
+        val home = tempDir("home")
+        val p = AndroidProject.open(fakeProject(scoopsProperties = "module=app\nfastlane=true\n"))
+        val files = writeReleaseNotes(p, mapOf("brandUK" to "231"), "Fixes", home)
+        assertEquals(File(p.root, "fastlane/metadata/android/brandUK/en-US/changelogs/231.txt"), files["brandUK"])
+        assertFalse(File(home, ".scoops/releases").exists())
+        assertEquals(listOf("fastlane", "metadata", "android", "<flavor>", "en-US", "changelogs", "<versionCode>.txt").joinToString(File.separator),
+            changelogPattern(p, home))
+    }
+
+    @Test
+    fun `counting characters`() {
         assertEquals(1, notesLength(" 🚀 "))
         assertTrue(notesTooLong("x".repeat(501)) && !notesTooLong("x".repeat(500)))
     }

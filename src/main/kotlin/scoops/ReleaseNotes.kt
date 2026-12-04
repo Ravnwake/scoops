@@ -11,9 +11,31 @@ const val NOTES_FALLBACK_COMMITS = 10
 /** Never list more commits than this, whatever the range. */
 private const val NOTES_MAX_COMMITS = 50
 
-/** Where fastlane `supply` looks: `fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt`. */
-fun changelogFile(projectRoot: File, flavor: String, versionCode: String): File =
-    File(projectRoot, "fastlane/metadata/android/${safeFolderPart(flavor)}/en-US/changelogs/${safeFolderPart(versionCode)}.txt")
+/** The only language for now. */
+const val NOTES_LOCALE = "en-US"
+
+/** `~/.scoops/releases`: release notes of projects that do not use fastlane. */
+fun releasesDir(home: File = userHome()): File = File(File(home, ".scoops"), "releases")
+
+/**
+ * The folder holding `<flavor>/<locale>/changelogs/`: fastlane's `fastlane/metadata/android` in the project
+ * when `scoops.properties` has `fastlane=true` (where `supply` reads them), else `~/.scoops/releases/<project>`.
+ */
+fun releaseNotesRoot(project: AndroidProject, home: File = userHome()): File =
+    if (project.config.fastlane) File(project.root, "fastlane/metadata/android")
+    else File(releasesDir(home), safeFolderPart(project.name))
+
+/** `<root>/<flavor>/en-US/changelogs/<versionCode>.txt`, see [releaseNotesRoot]. */
+fun changelogFile(project: AndroidProject, flavor: String, versionCode: String, home: File = userHome()): File =
+    File(releaseNotesRoot(project, home), "${safeFolderPart(flavor)}/$NOTES_LOCALE/changelogs/${safeFolderPart(versionCode)}.txt")
+
+/** The changelog path pattern for display: `~/.scoops/releases/Shop/<flavor>/en-US/changelogs/<versionCode>.txt`. */
+fun changelogPattern(project: AndroidProject, home: File = userHome()): String {
+    val root = releaseNotesRoot(project, home)
+    val shown = if (project.config.fastlane) root.relativeTo(project.root).path
+    else "~" + File.separator + root.relativeTo(home).path
+    return listOf(shown, "<flavor>", NOTES_LOCALE, "changelogs", "<versionCode>.txt").joinToString(File.separator)
+}
 
 /** Characters as Google Play counts them (code points, so an emoji counts once). */
 fun notesLength(text: String): Int = text.trim().let { it.codePointCount(0, it.length) }
@@ -61,13 +83,13 @@ fun draftReleaseNotes(
 }
 
 /** Saved notes to start from: the first [versionCodes] flavor whose changelog file exists. */
-fun savedReleaseNotes(projectRoot: File, versionCodes: Map<String, String>): String? =
-    versionCodes.firstNotNullOfOrNull { (flavor, code) -> changelogFile(projectRoot, flavor, code).takeIf { it.isFile }?.readText() }
+fun savedReleaseNotes(project: AndroidProject, versionCodes: Map<String, String>, home: File = userHome()): String? =
+    versionCodes.firstNotNullOfOrNull { (flavor, code) -> changelogFile(project, flavor, code, home).takeIf { it.isFile }?.readText() }
 
 /** Writes [text] (trimmed) as each flavor's changelog. Returns the files, by flavor. */
-fun writeReleaseNotes(projectRoot: File, versionCodes: Map<String, String>, text: String): Map<String, File> =
+fun writeReleaseNotes(project: AndroidProject, versionCodes: Map<String, String>, text: String, home: File = userHome()): Map<String, File> =
     versionCodes.mapValues { (flavor, code) ->
-        changelogFile(projectRoot, flavor, code).apply {
+        changelogFile(project, flavor, code, home).apply {
             parentFile.mkdirs()
             writeText(text.trim(), Charsets.UTF_8) // no trailing newline: Play would count it
         }
