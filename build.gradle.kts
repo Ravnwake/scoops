@@ -19,7 +19,7 @@ plugins {
 }
 
 // The one version source. Keep it MAJOR.MINOR.BUILD: MSI accepts nothing else.
-version = "1.0.0"
+version = "1.1.0"
 
 repositories {
     mavenCentral()

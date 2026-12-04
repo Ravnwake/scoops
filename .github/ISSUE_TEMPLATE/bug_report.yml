@@ -12,7 +12,7 @@ body:
     attributes:
       label: Scoops version
       description: Shown in the window title, in About, or by `scoops --version`.
-      placeholder: "1.0.0"
+      placeholder: "1.1.0"
     validations:
       required: true
   - type: dropdown

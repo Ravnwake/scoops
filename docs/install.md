@@ -61,9 +61,9 @@ the `PATH`).
 Compare the file's SHA-256 with the line in `SHA256SUMS.txt`:
 
 ```powershell
-Get-FileHash .\Scoops-1.0.0.msi -Algorithm SHA256   # Windows PowerShell
+Get-FileHash .\Scoops-1.1.0.msi -Algorithm SHA256   # Windows PowerShell
 ```
 
 ```sh
-shasum -a 256 Scoops-1.0.0-arm64.dmg                 # macOS
+shasum -a 256 Scoops-1.1.0-arm64.dmg                 # macOS
 ```

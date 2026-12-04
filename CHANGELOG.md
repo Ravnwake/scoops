@@ -5,6 +5,8 @@ All notable changes to Scoops are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
 ### Added
 
 - Build history: every built flavor gets a line in `~/.scoops/history/<project>.jsonl` (the build
@@ -27,6 +29,10 @@ All notable changes to Scoops are documented here. The format follows
 - A hint when Gradle fails with "Inconsistent JVM-target compatibility": Kotlin followed the JDK that
   runs Gradle. It names the JDK used and the fixes (`jdkVersion`, a matching JDK, or
   `kotlin { jvmToolchain(17) }`); `--json` has `jvmTargetMismatch`.
+
+### Changed
+
+- The app uses Material icons for the flavor status marks and the **Recent** / **Detected** menus.
 
 ### Fixed
 

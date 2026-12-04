@@ -55,7 +55,7 @@ Next to the files, `scoops-build-<flavor>.json`:
 
 ```json
 {
-  "scoopsVersion": "1.0.0",
+  "scoopsVersion": "1.1.0",
   "project": "ShopApp",
   "flavor": "brandUK",
   "buildType": "release",
