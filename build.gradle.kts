@@ -16,6 +16,9 @@ plugins {
     kotlin("plugin.compose") version "2.3.21"
     // Compose Multiplatform 1.12.2 ships material3 1.12.0-alpha03 (see its release notes). Keep the pair together.
     id("org.jetbrains.compose") version "1.12.2"
+    // Compose 1.12.2 brings Hot Reload 1.2.0, which calls the deprecated Configuration.setVisible (removed in
+    // Gradle 11). 1.3.0 does not. Drop this line once a Compose release ships 1.3.0 or later itself.
+    id("org.jetbrains.compose.hot-reload") version "1.3.0"
 }
 
 // The one version source. Keep it MAJOR.MINOR.BUILD: MSI accepts nothing else.
