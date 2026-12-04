@@ -444,6 +444,10 @@ data class CopyResult(
 ) {
     val fileCount get() = copied.values.sumOf { it.size }
     val ok get() = failed.isEmpty() && missing.isEmpty()
+
+    /** Built flavors that have a versionCode, which names their changelog file. */
+    fun versionCodes(): Map<String, String> =
+        copied.keys.mapNotNull { f -> versions[f]?.versionCode?.let { f to it } }.toMap()
 }
 
 /** The APKs Gradle wrote last: the files in `output-metadata.json`, else every `.apk` in the folder. */

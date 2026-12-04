@@ -10,6 +10,11 @@ All notable changes to Scoops are documented here. The format follows
 - Build history: every built flavor gets a line in `~/.scoops/history/<project>.jsonl` (the build
   record plus the output folder). The app shows it under **History**; the command-line tool has
   `--history` (with `--flavors` and `--json`).
+- Release notes, written where fastlane `supply` reads them:
+  `fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt`. After a build, the app
+  drafts them from git (since the last build of those flavors, else the latest tag, else up to the
+  last 10 commits) for editing, with a warning past Google Play's 500 characters. The command-line
+  tool takes `--notes FILE`, and `--json` reports each flavor's `releaseNotes` file.
 
 ## [1.0.0] - 2026-12-03
 

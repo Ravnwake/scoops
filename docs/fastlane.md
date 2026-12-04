@@ -57,11 +57,37 @@ own `<output>/<flavor>` subfolder, which is what the `Dir[...]` line relies on. 
 
 For keystores in CI, see [Using Scoops in CI](cli.md#using-scoops-in-ci).
 
+## Release notes
+
+Scoops writes release notes where fastlane looks for them, one folder per flavor:
+`fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt` in the Android project.
+
+- **App:** after a build, **Release notes** opens a draft for the flavors that were built. Edit it and
+  save; the same text is written for each of them. The draft lists the commits since the oldest
+  earlier Scoops build of those flavors (from the [build history](output.md#build-history)), else
+  since the latest git tag before the current commit, else up to the last 10 commits. Merge commits
+  are left out. If notes were already saved for these versions, the dialog opens with those instead.
+- **CLI:** `--notes FILE` writes the file's text for each built flavor (see [Command-line tool](cli.md)).
+- Google Play allows 500 characters per language. Scoops warns when the notes are longer but still
+  saves them, so shorten them before uploading.
+- Only `en-US` for now. A flavor without a versionCode gets no notes file.
+
+In the lane, pass the flavor's metadata folder to `upload_to_play_store` and let it upload the notes:
+
+```ruby
+upload_to_play_store(
+  package_name: package,
+  aab: Dir[File.join(out, flavor, "*.aab")].first,
+  metadata_path: File.join(project, "fastlane", "metadata", "android", flavor),
+  track: "internal"
+)
+```
+
+`upload_to_play_store` uploads whatever else is in that folder too (listing text, images); see its
+`skip_upload_*` options if you keep other metadata there.
+
 ## Planned
 
 - A fastlane plugin, so a lane can call Scoops in one step and get the built file paths back.
-- Release notes written where fastlane looks for them, one folder per flavor:
-  `fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt`. A lane then passes
-  `metadata_path: "fastlane/metadata/android/#{flavor}"` to `upload_to_play_store`.
 
 Scoops will not upload to stores itself; that is fastlane's job.
