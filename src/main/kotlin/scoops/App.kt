@@ -542,11 +542,11 @@ class AppState(
                 val result = copyOutputs(p, chosen, apk, aab, succeeded, outputTemplate, now, git?.state, home) {
                     logLine(it); runLog.line(it)
                 }
-                val signing = signingFailures(gradleLines, chosen, p.config.buildType)
+                val hints = failureHints(gradleLines, chosen, p.config.buildType, pre.jdk.jdk)
                 for (f in result.failed) {
-                    val hint = if (f in signing) listOf(StatusLine(SIGNING_MISMATCH_HINT, Mark.WARN)) else emptyList()
-                    flavorStatus[f] = FlavorStatus(Mark.ERROR, listOf(StatusLine("Build failed. See the log.", Mark.ERROR)) + hint)
-                    if (f in signing) { logLine("$f: hint: $SIGNING_MISMATCH_HINT"); runLog.line("$f: hint: $SIGNING_MISMATCH_HINT") }
+                    val hint = hints[f].orEmpty()
+                    flavorStatus[f] = FlavorStatus(Mark.ERROR, listOf(StatusLine("Build failed. See the log.", Mark.ERROR)) + hint.map { StatusLine(it, Mark.WARN) })
+                    hint.forEach { logLine("$f: hint: $it"); runLog.line("$f: hint: $it") }
                 }
                 for (f in result.missing) flavorStatus[f] = FlavorStatus(Mark.ERROR, listOf(StatusLine("No output found.", Mark.ERROR)))
                 for (f in result.debuggable) flavorStatus[f] = FlavorStatus(Mark.WARN, listOf(StatusLine("Built, but debuggable. $DEBUGGABLE_HINT", Mark.WARN)))

@@ -468,6 +468,45 @@ fun signingFailures(lines: List<String>, flavors: List<String>, buildType: Strin
     return flavors.filter { it in found }.toSet()
 }
 
+/** Java's and Kotlin's JVM targets from Gradle's "Inconsistent JVM-target compatibility" error. */
+data class JvmTargetMismatch(val java: String, val kotlin: String)
+
+private val JVM_TARGET_MISMATCH =
+    Regex("""Inconsistent JVM-target compatibility detected for tasks '(\S+)' \(([\d.]+)\) and '(\S+)' \(([\d.]+)\)""", RegexOption.IGNORE_CASE)
+
+/**
+ * Flavors whose build failed because Java and Kotlin compile for different JVM versions. Without a
+ * `jvmTarget` or toolchain, Kotlin follows the JDK that runs Gradle, so a newer JDK than the project is
+ * built with elsewhere causes it. A task without a selected variant in its name (a library module's
+ * `compileReleaseKotlin`) counts for every flavor.
+ */
+fun jvmTargetMismatches(lines: List<String>, flavors: List<String>, buildType: String): Map<String, JvmTargetMismatch> {
+    val variants = flavors.map { it to it.capitalizeFirst() + buildType.capitalizeFirst() }.sortedByDescending { it.second.length }
+    val found = linkedMapOf<String, JvmTargetMismatch>()
+    for (line in lines) {
+        val m = JVM_TARGET_MISMATCH.find(line) ?: continue
+        val (task1, target1, task2, target2) = m.destructured
+        val mismatch = if (task1.endsWith("Kotlin")) JvmTargetMismatch(target2, target1) else JvmTargetMismatch(target1, target2)
+        val flavor = variants.firstOrNull { (task1 + task2).contains(it.second) }?.first
+        if (flavor != null) found.putIfAbsent(flavor, mismatch) else flavors.forEach { found.putIfAbsent(it, mismatch) }
+    }
+    return flavors.filter { it in found }.associateWith { found.getValue(it) }
+}
+
+fun jvmTargetHint(m: JvmTargetMismatch, jdk: JdkInfo?): String =
+    "Java compiles for JVM ${m.java} but Kotlin for ${m.kotlin}: without a Kotlin jvmTarget, Kotlin follows the JDK " +
+        "that runs Gradle${jdk?.let { " (here JDK ${it.feature})" } ?: ""}. Set jdkVersion=${m.java} in $CONFIG_FILE or " +
+        "choose a JDK ${m.java} for Gradle, or add kotlin { jvmToolchain(${m.java}) } to the module's build.gradle."
+
+/** What to show under each failed flavor, by flavor: a signing mismatch and/or a JVM-target mismatch. */
+fun failureHints(lines: List<String>, flavors: List<String>, buildType: String, jdk: JdkInfo?): Map<String, List<String>> {
+    val signing = signingFailures(lines, flavors, buildType)
+    val jvm = jvmTargetMismatches(lines, flavors, buildType)
+    return flavors.associateWith { f ->
+        listOfNotNull(SIGNING_MISMATCH_HINT.takeIf { f in signing }, jvm[f]?.let { jvmTargetHint(it, jdk) })
+    }.filterValues { it.isNotEmpty() }
+}
+
 // ---------------------------------------------------------------- copying outputs
 
 data class CopyResult(

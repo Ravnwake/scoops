@@ -23,6 +23,9 @@ All notable changes to Scoops are documented here. The format follows
   `debuggable` on for the build type, the app asks before building (**Build anyway** or
   **Cancel**) and the command-line tool prints a `WARN` line. After the build, flavors whose merged
   manifest has `android:debuggable="true"` are marked, and `--json` has a `debuggable` field.
+- A hint when Gradle fails with "Inconsistent JVM-target compatibility": Kotlin followed the JDK that
+  runs Gradle. It names the JDK used and the fixes (`jdkVersion`, a matching JDK, or
+  `kotlin { jvmToolchain(17) }`); `--json` has `jvmTargetMismatch`.
 
 ## [1.0.0] - 2026-12-03
 
