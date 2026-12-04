@@ -72,12 +72,19 @@ class AppStateTest {
         assertNotNull(s.openProject(root.path)).join()
         s.keystoreJob?.join()
         assertEquals(Mark.OK, s.flavorStatus["brandDE"]?.mark)
+        assertNotNull(s.checkKeystores()).join()
+        assertEquals("Checked 2 keystore(s): all OK.", s.status)
         File(root, KEYSTORES_FILE).writeText(
             File(root, KEYSTORES_FILE).readText().replace("pass-de-123", "changed-pass")
         )
         File(root, KEYSTORES_FILE).setLastModified(System.currentTimeMillis() + 5_000)
-        assertNotNull(s.startKeystoreCheck(clearCache = true)).join()
+        assertNotNull(s.checkKeystores()).join()
         assertEquals(Mark.ERROR, s.flavorStatus["brandDE"]?.mark)
+        // Nothing is selected: all flavors are counted. OK rows keep just their mark.
+        assertTrue(s.selected.isEmpty())
+        assertEquals(FlavorStatus(Mark.OK, emptyList()), s.flavorStatus["brandUK"])
+        assertEquals("Checked 2 keystore(s): 1 OK, 1 with a problem.", s.status)
+        assertTrue(s.statusError)
     }
 
     @Test
