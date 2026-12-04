@@ -357,18 +357,53 @@ class TaskOutcomes(val outcomes: Map<String, String?>) {
     companion object {
         private val LINE = Regex("""^> Task (:\S+)(?: (UP-TO-DATE|FROM-CACHE|NO-SOURCE|SKIPPED|FAILED))?$""")
 
+        /** The task path and outcome of a `> Task` line, else null. */
+        fun task(line: String): Pair<String, String?>? =
+            LINE.find(line.trim())?.let { it.groupValues[1] to it.groups[2]?.value }
+
         fun parse(lines: Iterable<String>): TaskOutcomes {
             val map = linkedMapOf<String, String?>()
             for (line in lines) {
-                val m = LINE.find(line.trim()) ?: continue
-                val path = m.groupValues[1]
-                val status = m.groups[2]?.value
+                val (path, status) = task(line) ?: continue
                 // A later FAILED line wins over the first "started" line.
                 if (status != null || path !in map) map[path] = status
             }
             return TaskOutcomes(map)
         }
     }
+}
+
+/**
+ * Progress while Gradle runs, from its `> Task` lines: a flavor is done once each of its requested tasks
+ * has appeared, and failed as soon as any task of its variant fails. The final result still comes from
+ * [succeededFlavors]. Gradle builds several flavors at once, so the count can jump.
+ */
+class BuildProgress(private val tasksByFlavor: Map<String, List<String>>, buildType: String) {
+    // Longest variant first, so brandUKPlusRelease is not taken for brandUKRelease.
+    private val variants = tasksByFlavor.keys.map { it to it.capitalizeFirst() + buildType.capitalizeFirst() }
+        .sortedByDescending { it.second.length }
+    private val seen = mutableSetOf<String>()
+    val done = linkedSetOf<String>()
+    val failed = linkedSetOf<String>()
+    val total get() = tasksByFlavor.size
+
+    /** Reads one Gradle line. Returns the flavor it finished or failed, else null. */
+    fun line(line: String): String? {
+        val (task, status) = TaskOutcomes.task(line) ?: return null
+        val name = task.substringAfterLast(':')
+        val flavor = variants.firstOrNull { name.contains(it.second) }?.first ?: return null
+        if (flavor in done || flavor in failed) return null
+        if (status == "FAILED") { failed += flavor; return flavor }
+        seen += task
+        if (tasksByFlavor.getValue(flavor).all { it in seen }) { done += flavor; return flavor }
+        return null
+    }
+
+    /** `3/8 flavor(s) done, 1 failed`. */
+    fun summary(): String = "${done.size}/$total flavor(s) done" + if (failed.isEmpty()) "" else ", ${failed.size} failed"
+
+    /** `brandUK built (3/8 flavor(s) done)` for the flavor [line] just returned. */
+    fun event(flavor: String): String = "$flavor ${if (flavor in failed) "failed" else "built"} (${summary()})"
 }
 
 /**

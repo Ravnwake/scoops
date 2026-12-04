@@ -52,10 +52,16 @@ OK   brandUK alias=brand_uk keystore=uk.jks out=/path/build/queued-releases/bran
 OK   brandZA alias=brand_za keystore=za.jks out=/path/build/queued-releases/brandZA
 $ /path/gradlew :app:bundleBrandUKRelease :app:bundleBrandZARelease --continue --max-workers=2 --console=plain
 ...
+Scoops: brandZA built (1/2 flavor(s) done)
+...
+Scoops: brandUK built (2/2 flavor(s) done)
 Copied brandUK 2.3.1 (231) -> /path/build/queued-releases/brandUK
 Copied brandZA 2.3.1 (231) -> /path/build/queued-releases/brandZA
 Log: /Users/you/.scoops/logs/ShopApp-20260304-143005-build.log
 ```
+
+While Gradle runs, a `Scoops:` line marks each flavor as it finishes or fails, with the count so far.
+Gradle builds several flavors at once, so they can finish in any order.
 
 ## History
 
