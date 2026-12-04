@@ -476,6 +476,8 @@ data class CopyResult(
     val missing: List<String>,
     val versions: Map<String, FlavorVersion?>,
     val dirs: Map<String, File>,
+    /** Built flavors whose merged manifest has `android:debuggable="true"`. */
+    val debuggable: List<String> = emptyList(),
 ) {
     val fileCount get() = copied.values.sumOf { it.size }
     val ok get() = failed.isEmpty() && missing.isEmpty()
@@ -516,6 +518,7 @@ fun copyOutputs(
     val missing = mutableListOf<String>()
     val versions = linkedMapOf<String, FlavorVersion?>()
     val dirs = linkedMapOf<String, File>()
+    val debuggable = mutableListOf<String>()
     val buildType = project.config.buildType
 
     for (flavor in flavors) {
@@ -559,10 +562,14 @@ fun copyOutputs(
             dirs[flavor] = dest
             val v = version?.label()?.let { " $it" } ?: ""
             onLog("Copied $flavor$v -> $dest")
+            if (builtDebuggable(project, flavor)) {
+                debuggable += flavor
+                onLog("$flavor: warning: debuggable build. $DEBUGGABLE_HINT")
+            }
         } catch (e: IOException) {
             onLog("$flavor: copy failed: ${e.message}")
             failed += flavor
         }
     }
-    return CopyResult(copied, failed, missing, versions, dirs)
+    return CopyResult(copied, failed, missing, versions, dirs, debuggable)
 }

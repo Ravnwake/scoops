@@ -104,6 +104,28 @@ class AppStateTest {
     }
 
     @Test
+    fun `a debuggable release asks before building and warns after`() = runBlocking {
+        val root = buildableProject()
+        File(root, "app/build.gradle").writeText("android { buildTypes { release { debuggable true } } }\n")
+        File(root, "app/build/intermediates/merged_manifests/brandUKRelease/AndroidManifest.xml").apply { parentFile.mkdirs() }
+            .writeText("""<manifest><application android:debuggable="true"/></manifest>""")
+        val s = state()
+        assertNotNull(s.openProject(root.path)).join()
+        s.selected.add("brandUK")
+        s.aab = false
+        assertNull(s.build())
+        assertEquals(1, s.debuggableWarning?.line)
+        s.closeDebuggableWarning()
+        assertNull(s.debuggableWarning)
+
+        assertNull(s.build())
+        assertNotNull(s.buildAnyway()).join()
+        assertNull(s.debuggableWarning)
+        assertTrue("Debuggable: brandUK." in s.status, s.status)
+        assertEquals(Mark.WARN, s.flavorStatus["brandUK"]?.mark)
+    }
+
+    @Test
     fun `validation messages`() = runBlocking {
         val s = state()
         assertNull(s.check())

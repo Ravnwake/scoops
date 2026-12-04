@@ -61,18 +61,21 @@ fun readVersion(project: AndroidProject, flavor: String): FlavorVersion? {
         val code = jsonScalar(json, "versionCode")
         if (name != null || code != null) return FlavorVersion(name, code)
     }
+    val xml = mergedManifest(project, flavor)?.readText() ?: return null
+    val name = Regex("""android:versionName\s*=\s*"([^"]*)"""").find(xml)?.groupValues?.get(1)
+    val code = Regex("""android:versionCode\s*=\s*"([^"]*)"""").find(xml)?.groupValues?.get(1)
+    return if (name == null && code == null) null else FlavorVersion(name, code)
+}
+
+/** The newest merged `AndroidManifest.xml` Gradle wrote for the flavor's variant (`build/intermediates/merged_manifest*`). */
+fun mergedManifest(project: AndroidProject, flavor: String): File? {
     val variant = flavor + project.config.buildType.capitalizeFirst()
-    val manifest = File(project.moduleDir, "build/intermediates").listFiles()
+    return File(project.moduleDir, "build/intermediates").listFiles()
         ?.filter { it.isDirectory && it.name.startsWith("merged_manifest") }
         ?.map { File(it, variant) }
         ?.filter { it.isDirectory }
         ?.flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.name == "AndroidManifest.xml" }.toList() }
         ?.maxByOrNull { it.lastModified() }
-        ?: return null
-    val xml = manifest.readText()
-    val name = Regex("""android:versionName\s*=\s*"([^"]*)"""").find(xml)?.groupValues?.get(1)
-    val code = Regex("""android:versionCode\s*=\s*"([^"]*)"""").find(xml)?.groupValues?.get(1)
-    return if (name == null && code == null) null else FlavorVersion(name, code)
 }
 
 /** A tiny JSON writer, enough for the build record. [pretty] false writes one line (for JSONL). */

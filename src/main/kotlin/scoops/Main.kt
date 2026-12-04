@@ -241,6 +241,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
         }
         if (!f.ok && f.warnings.isNotEmpty()) out.println("WARN ${f.flavor} ${f.warnings.joinToString("; ")}")
     }
+    debuggableInGradle(project)?.let { out.println("WARN ${it.message()}. $DEBUGGABLE_HINT") }
     if (!pre.ok) throw ScoopsException("preflight failed, nothing was built")
 
     settings.rememberProject(project.root.path)
@@ -330,6 +331,7 @@ fun buildResultJson(
                     value("status", "built")
                     value("versionName", result.versions[flavor]?.versionName)
                     value("versionCode", result.versions[flavor]?.versionCode)
+                    value("debuggable", flavor in result.debuggable)
                     value("outputDir", dir.absolutePath)
                     value("record", buildRecordFile(dir, flavor).absolutePath)
                     value("releaseNotes", releaseNotes[flavor]?.absolutePath)
