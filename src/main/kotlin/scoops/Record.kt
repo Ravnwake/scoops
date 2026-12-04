@@ -2,6 +2,7 @@ package scoops
 
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
@@ -14,7 +15,7 @@ fun apkDir(project: AndroidProject, flavor: String): File =
     File(project.moduleDir, "build/outputs/apk/$flavor/${project.config.buildType}")
 
 fun bundleDir(project: AndroidProject, flavor: String): File =
-    File(project.moduleDir, "build/outputs/bundle/$flavor${project.config.buildType.capitalizeFirst()}")
+    File(project.moduleDir, "build/outputs/bundle/${variantName(flavor, project.config.buildType)}")
 
 internal fun jsonUnescape(s: String): String {
     val sb = StringBuilder()
@@ -40,11 +41,16 @@ internal fun jsonUnescape(s: String): String {
 
 private val STRING_VALUE = """"((?:[^"\\]|\\.)*)""""
 
+// Compiled once per key: reading the history looks up several keys on every line.
+private val stringPatterns = ConcurrentHashMap<String, Regex>()
+private val scalarPatterns = ConcurrentHashMap<String, Regex>()
+
 internal fun jsonStrings(json: String, key: String): List<String> =
-    Regex(""""$key"\s*:\s*$STRING_VALUE""").findAll(json).map { jsonUnescape(it.groupValues[1]) }.toList()
+    stringPatterns.getOrPut(key) { Regex(""""${Regex.escape(key)}"\s*:\s*$STRING_VALUE""") }
+        .findAll(json).map { jsonUnescape(it.groupValues[1]) }.toList()
 
 internal fun jsonScalar(json: String, key: String): String? =
-    Regex(""""$key"\s*:\s*(?:$STRING_VALUE|(-?\d+))""").find(json)?.let { m ->
+    scalarPatterns.getOrPut(key) { Regex(""""${Regex.escape(key)}"\s*:\s*(?:$STRING_VALUE|(-?\d+))""") }.find(json)?.let { m ->
         m.groupValues[1].takeIf { m.groups[1] != null }?.let(::jsonUnescape) ?: m.groupValues[2]
     }
 
@@ -69,7 +75,7 @@ fun readVersion(project: AndroidProject, flavor: String): FlavorVersion? {
 
 /** The newest merged `AndroidManifest.xml` Gradle wrote for the flavor's variant (`build/intermediates/merged_manifest*`). */
 fun mergedManifest(project: AndroidProject, flavor: String): File? {
-    val variant = flavor + project.config.buildType.capitalizeFirst()
+    val variant = variantName(flavor, project.config.buildType)
     return File(project.moduleDir, "build/intermediates").listFiles()
         ?.filter { it.isDirectory && it.name.startsWith("merged_manifest") }
         ?.map { File(it, variant) }
@@ -127,7 +133,7 @@ class JsonWriter(private val pretty: Boolean = true) {
                 c == '\n' -> sb.append("\\n")
                 c == '\r' -> sb.append("\\r")
                 c == '\t' -> sb.append("\\t")
-                c < ' ' || c == ' ' || c == ' ' -> sb.append("\\u%04x".format(c.code))
+                c < ' ' || c == '\u2028' || c == '\u2029' -> sb.append("\\u%04x".format(c.code))
                 else -> sb.append(c)
             }
             return sb.append('"').toString()

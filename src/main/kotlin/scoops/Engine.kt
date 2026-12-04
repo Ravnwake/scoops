@@ -314,8 +314,25 @@ fun preflight(
 
 // ---------------------------------------------------------------- Gradle
 
+/** `brandUKRelease`: the variant name in Gradle's folder names. Task names use it capitalized. */
+fun variantName(flavor: String, buildType: String): String = flavor + buildType.capitalizeFirst()
+
+/**
+ * Tells which of [flavors] a Gradle task belongs to, by the variant in its name. Longest variant first,
+ * so `assembleBrandUKPlusRelease` is never taken for `brandUK`.
+ */
+class VariantMatcher(flavors: Collection<String>, buildType: String) {
+    private val variants = flavors.map { it to variantName(it, buildType).capitalizeFirst() }.sortedByDescending { it.second.length }
+
+    /** The flavor of a task name or path (`:app:packageBrandUKRelease`), or null. */
+    fun flavorOf(task: String): String? {
+        val name = task.substringAfterLast(':')
+        return variants.firstOrNull { name.contains(it.second) }?.first
+    }
+}
+
 fun flavorTasks(project: AndroidProject, flavor: String, apk: Boolean, aab: Boolean): List<String> {
-    val variant = flavor.capitalizeFirst() + project.config.buildType.capitalizeFirst()
+    val variant = variantName(flavor, project.config.buildType).capitalizeFirst()
     return listOfNotNull(
         if (apk) "${project.modulePath}:assemble$variant" else null,
         if (aab) "${project.modulePath}:bundle$variant" else null,
@@ -379,9 +396,7 @@ class TaskOutcomes(val outcomes: Map<String, String?>) {
  * [succeededFlavors]. Gradle builds several flavors at once, so the count can jump.
  */
 class BuildProgress(private val tasksByFlavor: Map<String, List<String>>, buildType: String) {
-    // Longest variant first, so brandUKPlusRelease is not taken for brandUKRelease.
-    private val variants = tasksByFlavor.keys.map { it to it.capitalizeFirst() + buildType.capitalizeFirst() }
-        .sortedByDescending { it.second.length }
+    private val matcher = VariantMatcher(tasksByFlavor.keys, buildType)
     private val seen = mutableSetOf<String>()
     val done = linkedSetOf<String>()
     val failed = linkedSetOf<String>()
@@ -390,8 +405,7 @@ class BuildProgress(private val tasksByFlavor: Map<String, List<String>>, buildT
     /** Reads one Gradle line. Returns the flavor it finished or failed, else null. */
     fun line(line: String): String? {
         val (task, status) = TaskOutcomes.task(line) ?: return null
-        val name = task.substringAfterLast(':')
-        val flavor = variants.firstOrNull { name.contains(it.second) }?.first ?: return null
+        val flavor = matcher.flavorOf(task) ?: return null
         if (flavor in done || flavor in failed) return null
         if (status == "FAILED") { failed += flavor; return flavor }
         seen += task
@@ -449,18 +463,14 @@ private val SIGNING_ERRORS = listOf(
  * already checked these keystores, so a signing error here means Gradle reads something else.
  */
 fun signingFailures(lines: List<String>, flavors: List<String>, buildType: String): Set<String> {
-    val variants = flavors.map { it to it.capitalizeFirst() + buildType.capitalizeFirst() }
-        .sortedByDescending { it.second.length }
+    val matcher = VariantMatcher(flavors, buildType)
     val found = mutableSetOf<String>()
     var current: String? = null
     for (raw in lines) {
         val line = raw.trim()
         val task = FAILED_TASK.find(line)?.groupValues?.get(1)
         when {
-            task != null -> {
-                val name = task.substringAfterLast(':')
-                current = variants.firstOrNull { name.contains(it.second) }?.first
-            }
+            task != null -> current = matcher.flavorOf(task)
             line.startsWith("* ") -> current = null
             current != null && SIGNING_ERRORS.any { line.lowercase().contains(it) } -> found += current
         }
@@ -481,13 +491,13 @@ private val JVM_TARGET_MISMATCH =
  * `compileReleaseKotlin`) counts for every flavor.
  */
 fun jvmTargetMismatches(lines: List<String>, flavors: List<String>, buildType: String): Map<String, JvmTargetMismatch> {
-    val variants = flavors.map { it to it.capitalizeFirst() + buildType.capitalizeFirst() }.sortedByDescending { it.second.length }
+    val matcher = VariantMatcher(flavors, buildType)
     val found = linkedMapOf<String, JvmTargetMismatch>()
     for (line in lines) {
         val m = JVM_TARGET_MISMATCH.find(line) ?: continue
         val (task1, target1, task2, target2) = m.destructured
         val mismatch = if (task1.endsWith("Kotlin")) JvmTargetMismatch(target2, target1) else JvmTargetMismatch(target1, target2)
-        val flavor = variants.firstOrNull { (task1 + task2).contains(it.second) }?.first
+        val flavor = matcher.flavorOf(task1) ?: matcher.flavorOf(task2)
         if (flavor != null) found.putIfAbsent(flavor, mismatch) else flavors.forEach { found.putIfAbsent(it, mismatch) }
     }
     return flavors.filter { it in found }.associateWith { found.getValue(it) }

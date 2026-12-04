@@ -3,7 +3,6 @@ package scoops
 import java.io.File
 import java.io.Console
 import java.nio.charset.Charset
-import java.util.Properties
 
 private val osName: String = System.getProperty("os.name") ?: ""
 
@@ -86,9 +85,7 @@ const val SDK_NOT_FOUND = "Android SDK not found. Open the project once in Andro
 fun androidSdkDir(root: File, env: Map<String, String> = System.getenv()): SdkInfo? {
     val local = File(root, "local.properties")
     if (local.isFile) {
-        val props = Properties()
-        local.inputStream().use { props.load(it) }
-        props.getProperty("sdk.dir")?.trim()?.takeIf { it.isNotEmpty() }?.let { File(it) }
+        readProperties(local).getProperty("sdk.dir")?.trim()?.takeIf { it.isNotEmpty() }?.let { File(it) }
             ?.takeIf { it.isDirectory }?.let { return SdkInfo(it, "local.properties") }
     }
     for (name in listOf("ANDROID_HOME", "ANDROID_SDK_ROOT")) {

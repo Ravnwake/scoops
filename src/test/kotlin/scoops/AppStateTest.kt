@@ -152,6 +152,30 @@ class AppStateTest {
     }
 
     @Test
+    fun `a malformed properties file shows an error instead of closing the app`() = runBlocking {
+        val root = buildableProject()
+        File(root, "local.properties").writeText("sdk.dir=C:\\users\\me\n")
+        val s = state()
+        assertNotNull(s.openProject(root.path)).join()
+        assertTrue(s.statusError && s.status.startsWith("Could not read ") && "local.properties" in s.status, s.status)
+        assertTrue(!s.busy)
+    }
+
+    @Test
+    fun `a second check keystores click wins over the first`() = runBlocking {
+        val root = buildableProject()
+        val s = state()
+        assertNotNull(s.openProject(root.path)).join()
+        s.keystoreJob?.join()
+        val first = assertNotNull(s.checkKeystores())
+        val second = assertNotNull(s.checkKeystores())
+        second.join()
+        first.join()
+        assertEquals("Checked 2 keystore(s): all OK.", s.status)
+        assertTrue(!s.statusError && !s.checkingKeystores)
+    }
+
+    @Test
     fun `validation messages`() = runBlocking {
         val s = state()
         assertNull(s.check())

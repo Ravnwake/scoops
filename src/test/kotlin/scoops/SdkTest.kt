@@ -3,6 +3,7 @@ package scoops
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class SdkTest {
@@ -22,6 +23,14 @@ class SdkTest {
         File(root, "local.properties").writeText("sdk.dir=C\\:\\\\Users\\\\me\\\\AppData\\\\Local\\\\Android\\\\Sdk\n")
         val props = java.util.Properties().apply { File(root, "local.properties").inputStream().use { load(it) } }
         assertEquals("C:\\Users\\me\\AppData\\Local\\Android\\Sdk", props.getProperty("sdk.dir"))
+    }
+
+    @Test
+    fun `a hand-written windows path is a clear error, not a crash`() {
+        val root = tempDir()
+        val local = File(root, "local.properties").apply { writeText("sdk.dir=C:\\users\\me\\Android\\Sdk\n") } // \u of \users
+        val e = assertFailsWith<ScoopsException> { androidSdkDir(root, emptyMap()) }
+        assertEquals("could not read ${local.path}: Malformed \\uxxxx encoding. Write backslashes as \\\\ or use /", e.message)
     }
 
     @Test

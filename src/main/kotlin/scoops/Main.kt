@@ -269,7 +269,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
             log.line(line)
             progress.line(line)?.let { f -> "Scoops: ${progress.event(f)}".let { out.println(it); log.line(it) } }
         }
-    } catch (e: ScoopsException) {
+    } catch (e: Exception) {
         log.close(); throw e
     }
     val succeeded = succeededFlavors(selected, tasksByFlavor, TaskOutcomes.parse(lines), exit)
