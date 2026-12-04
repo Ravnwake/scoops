@@ -9,6 +9,7 @@ sidebar_position: 7
 ```text
 scoops [--project DIR] [--flavors a,b | --all] [--apk] [--aab] [--output DIR] [--keys DIR]
        [--java-home DIR] [--workers N] [--list] [--dry-run] [--json]
+scoops --history [--project DIR] [--flavors a,b] [--json]
 scoops --help | --version | --check-update
 ```
 
@@ -27,6 +28,7 @@ On Windows the command is `scoops.bat`; it behaves the same.
 | `--list` | Print the flavors and exit. |
 | `--dry-run` | Run every check and print the Gradle command, without building. |
 | `--json` | Print the result as JSON on stdout, for scripts and fastlane. Everything else goes to stderr. With `--list`, a JSON array of flavors. Not with `--dry-run`. See [JSON output](#json-output). |
+| `--history` | Print what Scoops built for the project, newest first, and exit. With `--flavors`, only those flavors. With `--json`, a JSON array of the stored [history](output.md#build-history) lines. |
 | `--check-update` | Say whether a newer Scoops exists, and exit. The CLI never checks on its own. |
 | `--version`, `--help` | |
 
@@ -53,6 +55,16 @@ Copied brandUK 2.3.1 (231) -> /path/build/queued-releases/brandUK
 Copied brandZA 2.3.1 (231) -> /path/build/queued-releases/brandZA
 Log: /Users/you/.scoops/logs/ShopApp-20260304-143005-build.log
 ```
+
+## History
+
+```text
+$ scoops --history --flavors brandUK
+2026-03-04 14:30  brandUK  2.3.1 (231)  main@6ce4897  /path/build/queued-releases/brandUK
+2026-02-11 09:02  brandUK  2.3.0 (230)  main@1a2b3c4  /path/build/queued-releases/brandUK
+```
+
+`--history` only reads the history file: it runs no checks and no Gradle.
 
 ## JSON output
 

@@ -5,6 +5,12 @@ All notable changes to Scoops are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Build history: every built flavor gets a line in `~/.scoops/history/<project>.jsonl` (the build
+  record plus the output folder). The app shows it under **History**; the command-line tool has
+  `--history` (with `--flavors` and `--json`).
+
 ## [1.0.0] - 2026-12-03
 
 ### Added
