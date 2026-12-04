@@ -21,6 +21,7 @@ keysDirProperty=releaseKeysDir
 keysDirEnv=RELEASE_KEYS_DIR
 keysDirRequired=true
 keystoresInKeysDir=true
+fastlane=true
 ```
 
 | Key | Default | Example | What it does |
@@ -34,6 +35,7 @@ keystoresInKeysDir=true
 | `keysDirEnv` | none | `RELEASE_KEYS_DIR` | Environment variable your Gradle script also reads for the keys folder. |
 | `keysDirRequired` | `false` | `true` | Refuse to build without a keys folder. |
 | `keystoresInKeysDir` | `false` | `true` | Read `keystores.properties` from the keys folder when it has one. |
+| `fastlane` | `false` | `true` | Save release notes in `fastlane/metadata/android` in the project, where fastlane reads them, instead of `~/.scoops/releases`. See [Release notes](../fastlane.md#release-notes). |
 
 Booleans are `true` or `false`; anything other than `true` counts as `false`.
 

@@ -14,6 +14,8 @@ data class ProjectConfig(
     val keysDirEnv: String? = null,
     val keysDirRequired: Boolean = false,
     val keystoresInKeysDir: Boolean = false,
+    /** Write release notes into fastlane's metadata folder instead of `~/.scoops/releases`. */
+    val fastlane: Boolean = false,
 )
 
 const val CONFIG_FILE = "scoops.properties"
@@ -50,6 +52,7 @@ fun loadProjectConfig(projectDir: File): ProjectConfig {
         keysDirEnv = value("keysDirEnv"),
         keysDirRequired = flag("keysDirRequired"),
         keystoresInKeysDir = flag("keystoresInKeysDir"),
+        fastlane = flag("fastlane"),
     )
 }
 

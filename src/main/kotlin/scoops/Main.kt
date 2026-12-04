@@ -54,8 +54,9 @@ val CLI_HELP = """
       --keys DIR        Release keys folder for this run (projects that use one)
       --java-home DIR   JDK that starts Gradle, for this run
       --workers N       Gradle workers (default 2)
-      --notes FILE      Release notes: write FILE to each built flavor's
-                        fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt
+      --notes FILE      Release notes: write FILE as each built flavor's changelog, in
+                        ~/.scoops/releases/<project>/<flavor>/en-US/changelogs/<versionCode>.txt
+                        (fastlane/metadata/android/... with fastlane=true in scoops.properties)
       --list            Print the project's flavors and exit
       --dry-run         Check everything and print the Gradle command, but do not build
       --json            Print the result (or the --list flavors) as JSON on stdout; everything
@@ -286,7 +287,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
         for (flavor in result.copied.keys.filter { it !in result.versionCodes() }) {
             out.println("$flavor: no versionCode found, release notes not written"); log.line("$flavor: no versionCode found, release notes not written")
         }
-        writeReleaseNotes(project.root, result.versionCodes(), notes).onEach { (flavor, f) ->
+        writeReleaseNotes(project, result.versionCodes(), notes, io.home).onEach { (flavor, f) ->
             out.println("Release notes $flavor -> $f"); log.line("Release notes $flavor -> $f")
         }
     }

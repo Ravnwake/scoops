@@ -59,8 +59,16 @@ For keystores in CI, see [Using Scoops in CI](cli.md#using-scoops-in-ci).
 
 ## Release notes
 
-Scoops writes release notes where fastlane looks for them, one folder per flavor:
-`fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt` in the Android project.
+Scoops saves release notes per flavor, in fastlane's folder layout. Where depends on `fastlane` in
+[`scoops.properties`](project-setup/scoops-properties.md):
+
+| `fastlane` | Saved as |
+|---|---|
+| `false` (default) | `~/.scoops/releases/<project>/<flavor>/en-US/changelogs/<versionCode>.txt` |
+| `true` | `fastlane/metadata/android/<flavor>/en-US/changelogs/<versionCode>.txt` in the Android project, where fastlane reads them |
+
+Because it is in `scoops.properties`, the choice is committed with the project, so the whole team and
+CI write the notes to the same place.
 
 - **App:** after a build, **Release notes** opens a draft for the flavors that were built. Edit it and
   save; the same text is written for each of them. The draft lists the commits since the oldest
@@ -72,7 +80,8 @@ Scoops writes release notes where fastlane looks for them, one folder per flavor
   saves them, so shorten them before uploading.
 - Only `en-US` for now. A flavor without a versionCode gets no notes file.
 
-In the lane, pass the flavor's metadata folder to `upload_to_play_store` and let it upload the notes:
+With `fastlane=true`, pass the flavor's metadata folder to `upload_to_play_store` in the lane and let it
+upload the notes:
 
 ```ruby
 upload_to_play_store(
