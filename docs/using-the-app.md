@@ -39,7 +39,10 @@ the list. Each row ends with its keystore mark:
 - ⚠ amber: a warning, such as a certificate that expires soon
 - ✗ red: a problem that blocks the build, explained under the row
 
-**Check keystores** forgets the cached results and checks every flavor again.
+**Check keystores** forgets the cached results and checks every flavor's keystore again, selected or
+not, and the status line sums it up: "Checked 8 keystore(s): all OK." or "7 OK, 1 with a
+warning". Scoops also checks them by itself when a project opens and before every build, and
+re-opens a keystore when it or `keystores.properties` changes.
 
 ## Options and JDK
 

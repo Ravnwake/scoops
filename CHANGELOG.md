@@ -24,6 +24,11 @@ All notable changes to Scoops are documented here. The format follows
   **Cancel**) and the command-line tool prints a `WARN` line. After the build, flavors whose merged
   manifest has `android:debuggable="true"` are marked, and `--json` has a `debuggable` field.
 
+### Fixed
+
+- **Check keystores** now answers in the status line ("Checked 8 keystore(s): all OK."), counting
+  every flavor, selected or not. Before, a click gave no sign it had run.
+
 ## [1.0.0] - 2026-12-03
 
 ### Added
