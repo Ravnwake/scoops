@@ -112,6 +112,10 @@ class CliTest {
         assertTrue(File(dest, "scoops-build-brandUK.json").isFile)
         assertTrue(!File(root, "out/brandDE").exists())
         assertTrue(r.out.lines().any { it == "brandDE: failed" }, r.out)
+        assertEquals(
+            listOf("Scoops: brandUK built (1/2 flavor(s) done)", "Scoops: brandDE failed (1/2 flavor(s) done, 1 failed)"),
+            r.out.lines().filter { it.startsWith("Scoops: ") }, r.out,
+        )
         assertTrue("signing used ****" in r.out)
         assertTrue("pass-de-123" !in r.out)
         val logLine = r.out.lines().first { it.startsWith("Log: ") }

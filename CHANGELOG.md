@@ -16,6 +16,9 @@ All notable changes to Scoops are documented here. The format follows
   drafts them from git (since the last build of those flavors, else the latest tag, else up to the
   last 10 commits) for editing, with a warning past Google Play's 500 characters. The command-line
   tool takes `--notes FILE`, and `--json` reports each flavor's `releaseNotes` file.
+- Build progress: while Gradle runs, the app's status shows how many flavors are done ("3/8
+  flavor(s) done, 1 failed"), and the app log and the command-line tool print a `Scoops:` line as
+  each flavor finishes or fails.
 
 ## [1.0.0] - 2026-12-03
 

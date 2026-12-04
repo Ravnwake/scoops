@@ -54,4 +54,20 @@ class OutcomeTest {
         )
         assertEquals(setOf("uk"), succeededFlavors(listOf("uk", "de", "fr"), tasks, o, 1))
     }
+
+    @Test
+    fun `progress counts a flavor once all its tasks appear, and fails it on any failed task`() {
+        val p = BuildProgress(tasks + ("ukPlus" to listOf(":app:assembleUkPlusRelease", ":app:bundleUkPlusRelease")), "release")
+        val events = listOf(
+            "> Task :app:preBuild UP-TO-DATE",
+            "> Task :app:assembleUkRelease",
+            "> Task :app:assembleUkPlusRelease",
+            "> Task :app:bundleUkRelease UP-TO-DATE",
+            "> Task :app:packageDeRelease FAILED",
+            "> Task :app:assembleDeRelease", // after its failure: ignored
+            "Some other line",
+        ).mapNotNull { p.line(it)?.let(p::event) }
+        assertEquals(listOf("uk built (1/4 flavor(s) done)", "de failed (1/4 flavor(s) done, 1 failed)"), events)
+        assertEquals("1/4 flavor(s) done, 1 failed", p.summary())
+    }
 }

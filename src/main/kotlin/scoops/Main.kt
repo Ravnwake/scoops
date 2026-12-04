@@ -258,6 +258,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
     // Build.
     val log = RunLog.open(project.name, "build", redactor, dir = io.logDir)
     val lines = mutableListOf<String>()
+    val progress = BuildProgress(tasksByFlavor, project.config.buildType)
     val exit = try {
         log.line("$ ${displayCommand(command)}")
         runProcess(project.root, command, env, null) { raw ->
@@ -265,6 +266,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
             lines += line
             out.println(line)
             log.line(line)
+            progress.line(line)?.let { f -> "Scoops: ${progress.event(f)}".let { out.println(it); log.line(it) } }
         }
     } catch (e: ScoopsException) {
         log.close(); throw e

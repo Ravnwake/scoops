@@ -519,12 +519,18 @@ class AppState(
             try {
                 val shown = "$ " + displayCommand(command)
                 logLine(shown); runLog.line(shown)
-                setStatus("Building ${chosen.size} flavor(s)...")
+                val progress = BuildProgress(tasksByFlavor, p.config.buildType)
+                setStatus("Building... ${progress.summary()}")
                 val exit = runProcess(p.root, command, gradleEnvironment(pre.jdk.jdk, env), c) { raw ->
                     val line = redactor.redact(raw)
                     gradleLines += line
                     logLine(line)
                     runLog.line(line)
+                    progress.line(line)?.let { f ->
+                        val event = "Scoops: ${progress.event(f)}"
+                        logLine(event); runLog.line(event)
+                        setStatus("Building... ${progress.summary()}")
+                    }
                 }
                 val succeeded = succeededFlavors(chosen, tasksByFlavor, TaskOutcomes.parse(gradleLines), exit)
                 val result = copyOutputs(p, chosen, apk, aab, succeeded, outputTemplate, now, git?.state, home) {
