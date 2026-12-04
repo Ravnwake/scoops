@@ -190,12 +190,17 @@ private fun JsonWriter.recordFields(r: BuildRecord) {
     }
 }
 
-/** One history line: the build record plus where the files went and which project folder built them. */
-fun historyLineJson(r: BuildRecord, outputDir: File, projectDir: File): String = JsonWriter(pretty = false).obj {
-    recordFields(r)
-    value("outputDir", outputDir.absolutePath)
-    value("projectDir", projectDir.absolutePath)
-}.toString()
+/**
+ * One history line: the build record plus where the files went, which project folder built them and,
+ * from Scoops 1.1.0, the id shared by the flavors of one build.
+ */
+fun historyLineJson(r: BuildRecord, outputDir: File, projectDir: File, buildId: String? = null): String =
+    JsonWriter(pretty = false).obj {
+        recordFields(r)
+        value("outputDir", outputDir.absolutePath)
+        value("projectDir", projectDir.absolutePath)
+        buildId?.let { value("buildId", it) }
+    }.toString()
 
 /** `scoops-build-<flavor>.json` in [dir]. */
 fun buildRecordFile(dir: File, flavor: String): File = File(dir, "scoops-build-${safeFolderPart(flavor)}.json")

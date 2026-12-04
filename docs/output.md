@@ -75,11 +75,18 @@ Next to the files, `scoops-build-<flavor>.json`:
 
 Every flavor Scoops builds also gets one line in `~/.scoops/history/<project>.jsonl`, kept apart
 from the output folders so it survives when those are moved or deleted. Each line is the build
-record above on one line, plus `outputDir` (where the files went) and `projectDir` (the project
-folder, so two projects with the same name stay apart). Failed flavors are not recorded.
+record above on one line, plus `outputDir` (where the files went), `projectDir` (the project
+folder, so two projects with the same name stay apart) and `buildId` (the same for every flavor of
+one build). Failed flavors are not recorded.
 
-In the app, **History** (next to "Open output folder") lists the project's builds, newest first. On
-the command line, use [`scoops --history`](cli.md).
+In the app, **History** (next to "Open output folder") lists the project's builds, newest first, one
+row per build. Click a build of several flavors to show them; **Open folder** opens the folder
+holding them. The filter matches flavor, version, branch, commit or date (`2026-12-04`, `09:12`);
+every word must match, and builds open to show the matching flavors. The newest 20 builds show
+first, **Show older** adds more. Lines without a `buildId`, from before it was added, count as one
+build when they share the commit and were written within five minutes of each other.
+
+On the command line, [`scoops --history`](cli.md) lists one line per flavor.
 
 ## Log files
 

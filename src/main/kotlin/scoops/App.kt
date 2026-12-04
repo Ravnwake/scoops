@@ -27,12 +27,20 @@ import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -733,9 +742,12 @@ fun PrimaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) =
         contentPadding = PaddingValues(horizontal = 16.dp)) { Text(text, maxLines = 1) }
 
 @Composable
-fun SecondaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) =
+fun SecondaryButton(text: String, enabled: Boolean = true, trailingIcon: ImageVector? = null, onClick: () -> Unit) =
     OutlinedButton(onClick, Modifier.height(ControlHeight), enabled = enabled, shape = ControlShape,
-        contentPadding = PaddingValues(horizontal = 16.dp)) { Text(text, maxLines = 1) }
+        contentPadding = PaddingValues(start = 16.dp, end = if (trailingIcon != null) 8.dp else 16.dp)) {
+        Text(text, maxLines = 1)
+        trailingIcon?.let { Icon(it, contentDescription = null, Modifier.size(20.dp)) }
+    }
 
 @Composable
 fun QuietButton(text: String, enabled: Boolean = true, onClick: () -> Unit) =
@@ -811,10 +823,10 @@ private fun markColor(mark: Mark, error: Color) = when (mark) {
     Mark.ERROR -> error
 }
 
-private fun markGlyph(mark: Mark) = when (mark) {
-    Mark.OK -> "✓"
-    Mark.WARN -> "⚠"
-    Mark.ERROR -> "✗"
+private fun markIcon(mark: Mark): ImageVector = when (mark) {
+    Mark.OK -> Icons.Default.Check
+    Mark.WARN -> Icons.Default.Warning
+    Mark.ERROR -> Icons.Default.Close
 }
 
 @Composable
@@ -867,7 +879,7 @@ private fun ProjectRow(state: AppState, pickFolder: FolderPicker) {
                 Modifier.weight(1f), enabled = enabled, isError = state.projectError != null,
                 onEnter = { state.openProject() })
             Box {
-                SecondaryButton("Recent ▾", enabled = enabled && state.recent.isNotEmpty()) { recentOpen = true }
+                SecondaryButton("Recent", enabled = enabled && state.recent.isNotEmpty(), Icons.Default.ArrowDropDown) { recentOpen = true }
                 DropdownMenu(recentOpen, onDismissRequest = { recentOpen = false }) {
                     for (path in state.recent) {
                         DropdownMenuItem(text = { Text(path, style = MaterialTheme.typography.bodyMedium) },
@@ -981,7 +993,9 @@ private fun FlavorRow(state: AppState, flavor: String, enabled: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(selected, { state.toggle(flavor) }, enabled = enabled)
             Text(flavor, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp).weight(1f))
-            status?.mark?.let { Text(markGlyph(it), color = markColor(it, error), fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 4.dp)) }
+            status?.mark?.let {
+                Icon(markIcon(it), contentDescription = it.name.lowercase(), Modifier.padding(end = 4.dp).size(18.dp), tint = markColor(it, error))
+            }
         }
         status?.lines?.forEach { line ->
             Text(line.text, style = MaterialTheme.typography.bodySmall, color = markColor(line.kind, error),
@@ -1021,7 +1035,7 @@ private fun JdkRow(state: AppState) {
             CompactField(state.javaHome, { state.onJavaHomeChange(it) }, "JDK for Gradle (leave empty to auto-detect)",
                 Modifier.weight(1f), enabled = enabled, isError = state.jdkCheck?.problems?.isNotEmpty() == true)
             Box {
-                SecondaryButton("Detected ▾", enabled = enabled && state.detectedJdks.isNotEmpty()) { detectedOpen = true }
+                SecondaryButton("Detected", enabled = enabled && state.detectedJdks.isNotEmpty(), Icons.Default.ArrowDropDown) { detectedOpen = true }
                 DropdownMenu(detectedOpen, onDismissRequest = { detectedOpen = false }) {
                     for (jdk in state.detectedJdks) {
                         DropdownMenuItem(
@@ -1131,10 +1145,17 @@ private fun ReleaseNotesDialog(state: AppState, draft: NotesDraft) {
     )
 }
 
+/** Builds shown at first, and added by each "Show older". */
+private const val HISTORY_PAGE = 20
+
 @Composable
 private fun HistoryDialog(state: AppState, onClose: () -> Unit) {
     var filter by remember { mutableStateOf("") }
-    val shown = state.history.filter { filter.isBlank() || it.flavor.contains(filter.trim(), ignoreCase = true) }
+    var limit by remember { mutableStateOf(HISTORY_PAGE) }
+    val expanded = remember { mutableStateMapOf<String, Boolean>() }
+    val builds = remember(state.history) { groupHistory(state.history) }
+    val matching = remember(builds, filter) { filterHistory(builds, filter) }
+    val shown = matching.take(limit)
     AlertDialog(
         onDismissRequest = onClose,
         confirmButton = { QuietButton("Close", onClick = onClose) },
@@ -1146,22 +1167,66 @@ private fun HistoryDialog(state: AppState, onClose: () -> Unit) {
                         style = MaterialTheme.typography.bodyMedium)
                     return@Column
                 }
-                CompactField(filter, { filter = it }, "Filter flavors", Modifier.fillMaxWidth())
+                CompactField(filter, { filter = it }, "Filter by flavor, version, branch, commit or date", Modifier.fillMaxWidth())
                 val listState = rememberLazyListState()
-                Box(Modifier.fillMaxWidth().height(360.dp)) {
+                Box(Modifier.fillMaxWidth().height(400.dp)) {
                     LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        items(shown) { HistoryRow(it) }
+                        for (build in shown) {
+                            if (build.entries.size == 1) {
+                                item { Box(Modifier.padding(start = 18.dp)) { HistoryRow(build.entries.single()) } }
+                                continue
+                            }
+                            // Expanded while filtering, so the matching flavors show; a click still collapses.
+                            val open = expanded[build.key] ?: filter.isNotBlank()
+                            item { HistoryBuildRow(build, open) { expanded[build.key] = !open } }
+                            if (open) items(build.entries) { Box(Modifier.padding(start = 32.dp)) { HistoryRow(it, inBuild = true) } }
+                        }
+                        if (matching.size > shown.size) {
+                            item { Box(Modifier.padding(start = 10.dp)) { QuietButton("Show older") { limit += HISTORY_PAGE } } }
+                        }
                     }
                     VerticalScrollbar(rememberScrollbarAdapter(listState), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
                 }
-                Helper("${shown.size} of ${state.history.size} builds. Stored in ${state.historyFolder.path}.")
+                val count = if (filter.isBlank()) "Showing ${shown.size} of ${matching.size} builds"
+                    else "${matching.size} of ${builds.size} builds match"
+                Helper("$count. Stored in ${state.historyFolder.path}.")
             }
         },
     )
 }
 
+/** A build of several flavors: click to show or hide them. */
 @Composable
-private fun HistoryRow(entry: HistoryEntry) {
+private fun HistoryBuildRow(build: HistoryBuild, open: Boolean, onToggle: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(if (open) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = if (open) "collapse" else "expand", Modifier.size(18.dp), tint = muted)
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${build.entries.size} flavors", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                build.version?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+            val details = listOfNotNull(
+                build.builtAt?.format(HistoryEntry.SHOWN_TIME),
+                build.gitCommit?.let { c -> listOfNotNull(build.gitBranch, c.take(7)).joinToString(" @ ") },
+            )
+            Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
+            if (!open) {
+                Text(build.entries.joinToString(", ") { it.flavor }, style = MaterialTheme.typography.bodySmall,
+                    color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        // Only when one of the folders is still there: outputFolderToOpen would otherwise climb to a parent.
+        val dir = remember(build) { if (build.outputDirs.any { it.isDirectory }) outputFolderToOpen(build.outputDirs) else null }
+        if (dir != null) QuietButton("Open folder") { openWithDesktop(dir) }
+        else Text("Folder gone", style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(end = 10.dp))
+    }
+}
+
+/** One flavor; inside a build ([inBuild]) without the time and commit the build row already shows. */
+@Composable
+private fun HistoryRow(entry: HistoryEntry, inBuild: Boolean = false) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -1170,8 +1235,8 @@ private fun HistoryRow(entry: HistoryEntry) {
                 entry.version?.label()?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
             val details = listOfNotNull(
-                entry.builtAt?.format(HistoryEntry.SHOWN_TIME),
-                entry.gitCommit?.let { c -> listOfNotNull(entry.gitBranch, c.take(7)).joinToString(" @ ") },
+                entry.builtAt?.format(HistoryEntry.SHOWN_TIME)?.takeUnless { inBuild },
+                entry.gitCommit?.takeUnless { inBuild }?.let { c -> listOfNotNull(entry.gitBranch, c.take(7)).joinToString(" @ ") },
                 "${entry.files.size} file(s)",
             )
             Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)

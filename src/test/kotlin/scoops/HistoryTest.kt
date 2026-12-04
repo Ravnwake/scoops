@@ -70,4 +70,68 @@ class HistoryTest {
         assertEquals("brandUK", entry.flavor)
         assertEquals(File(p.root, "out/brandUK").absoluteFile, entry.outputDir)
     }
+
+    @Test
+    fun `one build's flavors share a build id`() {
+        val p = AndroidProject.open(fakeProject())
+        for (f in listOf("brandUK", "brandZA")) File(apkDir(p, f), "a.apk").apply { parentFile.mkdirs(); writeText(f) }
+        val both = listOf("brandUK", "brandZA")
+        copyOutputs(p, both, true, false, both.toSet(), "out/{flavor}", LocalDateTime.now(), null, home)
+        copyOutputs(p, listOf("brandUK"), true, false, setOf("brandUK"), "out/{flavor}", LocalDateTime.now(), null, home)
+        val entries = readHistory(p.root, p.name, home)
+        assertEquals(3, entries.size)
+        assertEquals(entries[1].buildId, entries[2].buildId)
+        assertTrue(entries[0].buildId != null && entries[0].buildId != entries[1].buildId)
+        assertEquals(listOf(listOf("brandUK"), listOf("brandUK", "brandZA")), groupHistory(entries).map { b -> b.entries.map { it.flavor } })
+    }
+
+    private fun entry(flavor: String, minute: Int, commit: String = "abc", buildId: String? = null, code: String = "7", branch: String = "main") =
+        HistoryEntry(
+            flavor, FlavorVersion("2.3.$code", code), OffsetDateTime.of(2026, 12, 4, 9, minute, 0, 0, ZoneOffset.UTC),
+            commit, branch, null, emptyList(), "{\"flavor\":\"$flavor\",\"m\":$minute}", buildId,
+        )
+
+    private fun flavors(builds: List<HistoryBuild>) = builds.map { b -> b.entries.joinToString(",") { it.flavor } }
+
+    @Test
+    fun `lines group by build id`() {
+        // Newest first, as readHistory returns them.
+        val builds = groupHistory(listOf(entry("brandZA", 40, buildId = "b2"), entry("brandUK", 40, buildId = "b2"), entry("brandUK", 39, buildId = "b1")))
+        assertEquals(listOf("brandUK,brandZA", "brandUK"), flavors(builds))
+        assertEquals("2.3.7 (7)", builds[0].version)
+        assertEquals("b2", builds[0].key)
+    }
+
+    @Test
+    fun `older lines group by commit when written within five minutes`() {
+        val builds = groupHistory(listOf(
+            entry("brandDE", 30), entry("brandZA", 27), entry("brandUK", 25), // one build
+            entry("brandUK", 24),                                            // the same flavor again: a new build
+            entry("brandZA", 10),                                            // too far apart
+            entry("brandUK", 9, commit = "def"),                             // another commit
+            entry("brandDE", 9, buildId = "new"),                            // a line with a build id never joins old ones
+        ))
+        assertEquals(listOf("brandDE,brandUK,brandZA", "brandUK", "brandZA", "brandUK", "brandDE"), flavors(builds))
+    }
+
+    @Test
+    fun `a build only shows a version every flavor shares`() {
+        val build = groupHistory(listOf(entry("brandZA", 1, code = "8"), entry("brandUK", 1))).single()
+        assertNull(build.version)
+    }
+
+    @Test
+    fun `filtering matches every word against flavor, version, branch, commit and date`() {
+        val builds = groupHistory(listOf(
+            entry("brandZA", 40, buildId = "b2", code = "8", branch = "release/2.3"), entry("brandUK", 40, buildId = "b2", code = "8", branch = "release/2.3"),
+            entry("brandUK", 30, buildId = "b1", commit = "f00d"),
+        ))
+        assertEquals(builds, filterHistory(builds, "  "))
+        assertEquals(listOf("brandUK", "brandUK"), flavors(filterHistory(builds, "uk")))
+        assertEquals(listOf("brandZA"), flavors(filterHistory(builds, "za 2.3.8")))
+        assertEquals(listOf("brandUK"), flavors(filterHistory(builds, "F00D")))
+        assertEquals(listOf("brandUK,brandZA"), flavors(filterHistory(builds, "release/")))
+        assertEquals(listOf("brandUK"), flavors(filterHistory(builds, "2026-12-04 09:30")))
+        assertEquals(emptyList(), filterHistory(builds, "uk de"))
+    }
 }
