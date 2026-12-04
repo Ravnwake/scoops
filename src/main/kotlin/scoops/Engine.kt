@@ -6,6 +6,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
+import java.util.UUID
 
 /** Every user-facing failure. */
 class ScoopsException(message: String) : Exception(message)
@@ -569,6 +570,7 @@ fun copyOutputs(
     val dirs = linkedMapOf<String, File>()
     val debuggable = mutableListOf<String>()
     val buildType = project.config.buildType
+    val buildId = UUID.randomUUID().toString() // groups this build's history lines
 
     for (flavor in flavors) {
         if (flavor !in succeeded) {
@@ -603,7 +605,7 @@ fun copyOutputs(
             val record = BuildRecord(ScoopsVersion.current, project.name, flavor, buildType, version, git, OffsetDateTime.now(), out)
             writeBuildRecord(dest, record)
             try {
-                appendHistory(record, dest, project.root, home)
+                appendHistory(record, dest, project.root, home, buildId)
             } catch (e: IOException) {
                 onLog("$flavor: could not write the build history: ${e.message}")
             }
