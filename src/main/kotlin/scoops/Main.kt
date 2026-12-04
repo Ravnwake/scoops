@@ -31,6 +31,7 @@ data class CliOptions(
     val list: Boolean = false,
     val dryRun: Boolean = false,
     val json: Boolean = false,
+    val history: Boolean = false,
     val help: Boolean = false,
     val version: Boolean = false,
     val checkUpdate: Boolean = false,
@@ -56,6 +57,8 @@ val CLI_HELP = """
       --dry-run         Check everything and print the Gradle command, but do not build
       --json            Print the result (or the --list flavors) as JSON on stdout; everything
                         else goes to stderr
+      --history         Print what Scoops built for the project, newest first (with
+                        --flavors: only those). With --json: the stored history lines
       --check-update    Tell whether a newer Scoops exists, and exit
       --version         Print the version
       --help            Show this help
@@ -92,6 +95,7 @@ fun parseCliArgs(args: List<String>): CliOptions {
             "--list" -> o.copy(list = true)
             "--dry-run" -> o.copy(dryRun = true)
             "--json" -> o.copy(json = true)
+            "--history" -> o.copy(history = true)
             "--help", "-h" -> o.copy(help = true)
             "--version" -> o.copy(version = true)
             "--check-update" -> o.copy(checkUpdate = true)
@@ -100,6 +104,7 @@ fun parseCliArgs(args: List<String>): CliOptions {
         i++
     }
     if (o.all && o.flavors != null) throw ScoopsException("use --flavors or --all, not both")
+    if (o.history && (o.all || o.list || o.dryRun)) throw ScoopsException("--history works on its own, with --project, --flavors or --json")
     if (o.json && o.dryRun) throw ScoopsException("--json works with a build or --list, not with --dry-run")
     return o
 }
@@ -148,6 +153,7 @@ private fun cli(args: List<String>, io: CliIo): Int {
 
     // 1. Project, JDK, SDK, keys, git.
     val project = AndroidProject.open(resolveUserPath(opts.project ?: ".", File(".").absoluteFile, io.home))
+    if (opts.history) return printHistory(project, opts, io)
     val settings = Settings(io.settingsFile)
     val saved = settings.prefs(project.root)
     val config = project.config
@@ -317,3 +323,17 @@ fun buildResultJson(
         }
     }
 }.toString()
+
+/** `--history`: the project's builds, newest first. */
+private fun printHistory(project: AndroidProject, opts: CliOptions, io: CliIo): Int {
+    val entries = readHistory(project.root, project.name, io.home)
+        .filter { opts.flavors == null || it.flavor in opts.flavors }
+    if (opts.json) {
+        io.out.println(if (entries.isEmpty()) "[]" else entries.joinToString(",\n", "[\n", "\n]") { it.json })
+    } else if (entries.isEmpty()) {
+        io.out.println("No builds recorded for ${project.name} yet.")
+    } else {
+        entries.forEach { io.out.println(it.summary()) }
+    }
+    return 0
+}

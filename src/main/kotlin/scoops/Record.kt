@@ -75,13 +75,13 @@ fun readVersion(project: AndroidProject, flavor: String): FlavorVersion? {
     return if (name == null && code == null) null else FlavorVersion(name, code)
 }
 
-/** A tiny JSON writer, enough for the build record. */
-class JsonWriter {
+/** A tiny JSON writer, enough for the build record. [pretty] false writes one line (for JSONL). */
+class JsonWriter(private val pretty: Boolean = true) {
     private val sb = StringBuilder()
     private val first = ArrayDeque<Boolean>()
     private var indent = 0
 
-    private fun newline() { sb.append('\n'); repeat(indent) { sb.append("  ") } }
+    private fun newline() { if (pretty) { sb.append('\n'); repeat(indent) { sb.append("  ") } } }
 
     private fun beforeValue(key: String?) {
         if (first.isNotEmpty()) {
@@ -89,7 +89,7 @@ class JsonWriter {
             first[first.lastIndex] = false
             newline()
         }
-        if (key != null) sb.append(quote(key)).append(": ")
+        if (key != null) sb.append(quote(key)).append(if (pretty) ": " else ":")
     }
 
     fun obj(key: String? = null, body: JsonWriter.() -> Unit): JsonWriter = apply {
@@ -154,9 +154,14 @@ data class BuildRecord(
     val git: GitState?,
     val builtAt: OffsetDateTime,
     val files: List<File>,
-)
+) {
+    /** SHA-256 of [files], computed once for the build record and the history line. */
+    val hashes: List<String> by lazy { files.map(::sha256) }
+}
 
-fun buildRecordJson(r: BuildRecord): String = JsonWriter().obj {
+fun buildRecordJson(r: BuildRecord): String = JsonWriter().obj { recordFields(r) }.toString() + "\n"
+
+private fun JsonWriter.recordFields(r: BuildRecord) {
     value("scoopsVersion", r.scoopsVersion)
     value("project", r.project)
     value("flavor", r.flavor)
@@ -168,13 +173,20 @@ fun buildRecordJson(r: BuildRecord): String = JsonWriter().obj {
     value("gitDirty", r.git?.let { it.dirtyFiles > 0 })
     value("builtAt", r.builtAt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
     arr("files") {
-        for (f in r.files) obj {
+        for ((f, hash) in r.files.zip(r.hashes)) obj {
             value("name", f.name)
             value("bytes", f.length())
-            value("sha256", sha256(f))
+            value("sha256", hash)
         }
     }
-}.toString() + "\n"
+}
+
+/** One history line: the build record plus where the files went and which project folder built them. */
+fun historyLineJson(r: BuildRecord, outputDir: File, projectDir: File): String = JsonWriter(pretty = false).obj {
+    recordFields(r)
+    value("outputDir", outputDir.absolutePath)
+    value("projectDir", projectDir.absolutePath)
+}.toString()
 
 /** `scoops-build-<flavor>.json` in [dir]. */
 fun buildRecordFile(dir: File, flavor: String): File = File(dir, "scoops-build-${safeFolderPart(flavor)}.json")

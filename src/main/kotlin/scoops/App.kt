@@ -168,6 +168,10 @@ class AppState(
     var outputFolders by mutableStateOf<List<File>>(emptyList()); private set
     val log = mutableStateListOf<String>()
 
+    /** The open project's builds, newest first. */
+    var history by mutableStateOf<List<HistoryEntry>>(emptyList()); private set
+    val historyFolder: File get() = historyDir(home)
+
     // Updates
     var update by mutableStateOf<UpdateInfo?>(null); private set
     var checkForUpdates by mutableStateOf(settings.checkForUpdates)
@@ -313,6 +317,7 @@ class AppState(
                 project = null
                 projectError = e.message?.capitalizeMessage()
                 flavors.clear(); selected.clear(); flavorStatus.clear()
+                history = emptyList()
                 throw e
             }
             projectError = null
@@ -327,6 +332,7 @@ class AppState(
 
             flavorStatus.clear()
             outputFolders = emptyList()
+            loadHistory(p)
             detectedJdks = findJdks(jdkLocations(home, env))
             refreshJdk()
             sdk = androidSdkDir(p.root, env)
@@ -519,6 +525,7 @@ class AppState(
                 }
                 for (f in result.missing) flavorStatus[f] = FlavorStatus(Mark.ERROR, listOf(StatusLine("No output found.", Mark.ERROR)))
                 outputFolders = result.dirs.values.toList()
+                loadHistory(p)
                 if (result.failed.isEmpty() && result.missing.isEmpty()) {
                     setStatus("Done. Copied ${result.fileCount} file(s).")
                 } else {
@@ -532,6 +539,10 @@ class AppState(
                 runLog.close()
             }
         }
+    }
+
+    private fun loadHistory(p: AndroidProject) {
+        history = runCatching { readHistory(p.root, p.name, home) }.getOrDefault(emptyList())
     }
 
     fun shutdown() {
@@ -932,14 +943,68 @@ private fun JdkRow(state: AppState) {
 @Composable
 private fun ActionsRow(state: AppState) {
     val enabled = !state.busy
+    var historyOpen by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PrimaryButton("Build ${state.selected.size} flavor(s)", enabled = enabled && state.project != null) { state.build() }
         SecondaryButton("Check only", enabled = enabled && state.project != null) { state.check() }
         SecondaryButton("Cancel", enabled = state.busy) { state.cancel() }
         Spacer(Modifier.weight(1f))
+        QuietButton("History", enabled = state.project != null) { historyOpen = true }
         SecondaryButton("Open output folder", enabled = state.outputFolders.isNotEmpty()) {
             state.outputFolderToOpen()?.let(::openWithDesktop)
         }
+    }
+    if (historyOpen) HistoryDialog(state) { historyOpen = false }
+}
+
+@Composable
+private fun HistoryDialog(state: AppState, onClose: () -> Unit) {
+    var filter by remember { mutableStateOf("") }
+    val shown = state.history.filter { filter.isBlank() || it.flavor.contains(filter.trim(), ignoreCase = true) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { QuietButton("Close", onClick = onClose) },
+        title = { Text("Build history · ${state.project?.name ?: ""}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (state.history.isEmpty()) {
+                    Text("Nothing built yet. Every flavor Scoops builds for this project is listed here.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    return@Column
+                }
+                CompactField(filter, { filter = it }, "Filter flavors", Modifier.fillMaxWidth())
+                val listState = rememberLazyListState()
+                Box(Modifier.fillMaxWidth().height(360.dp)) {
+                    LazyColumn(Modifier.fillMaxSize().padding(end = 10.dp), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        items(shown) { HistoryRow(it) }
+                    }
+                    VerticalScrollbar(rememberScrollbarAdapter(listState), Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+                }
+                Helper("${shown.size} of ${state.history.size} builds. Stored in ${state.historyFolder.path}.")
+            }
+        },
+    )
+}
+
+@Composable
+private fun HistoryRow(entry: HistoryEntry) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(entry.flavor, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                entry.version?.label()?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+            val details = listOfNotNull(
+                entry.builtAt?.format(HistoryEntry.SHOWN_TIME),
+                entry.gitCommit?.let { c -> listOfNotNull(entry.gitBranch, c.take(7)).joinToString(" @ ") },
+                "${entry.files.size} file(s)",
+            )
+            Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
+        }
+        val dir = entry.outputDir
+        if (dir != null && dir.isDirectory) QuietButton("Open folder") { openWithDesktop(dir) }
+        else Text("Folder gone", style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.padding(end = 10.dp))
     }
 }
 

@@ -509,10 +509,13 @@ fun copyOutputs(
                 Files.copy(src.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 target
             }
-            writeBuildRecord(
-                dest,
-                BuildRecord(ScoopsVersion.current, project.name, flavor, buildType, version, git, OffsetDateTime.now(), out),
-            )
+            val record = BuildRecord(ScoopsVersion.current, project.name, flavor, buildType, version, git, OffsetDateTime.now(), out)
+            writeBuildRecord(dest, record)
+            try {
+                appendHistory(record, dest, project.root, home)
+            } catch (e: IOException) {
+                onLog("$flavor: could not write the build history: ${e.message}")
+            }
             copied[flavor] = out
             dirs[flavor] = dest
             val v = version?.label()?.let { " $it" } ?: ""

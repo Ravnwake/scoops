@@ -71,6 +71,16 @@ Next to the files, `scoops-build-<flavor>.json`:
 }
 ```
 
+## Build history
+
+Every flavor Scoops builds also gets one line in `~/.scoops/history/<project>.jsonl`, kept apart
+from the output folders so it survives when those are moved or deleted. Each line is the build
+record above on one line, plus `outputDir` (where the files went) and `projectDir` (the project
+folder, so two projects with the same name stay apart). Failed flavors are not recorded.
+
+In the app, **History** (next to "Open output folder") lists the project's builds, newest first. On
+the command line, use [`scoops --history`](cli.md).
+
 ## Log files
 
 Every scan and build writes its full output (passwords masked) to

@@ -155,6 +155,25 @@ class CliTest {
     }
 
     @Test
+    fun `history lists builds newest first`() {
+        val root = project()
+        assertEquals("No builds recorded for Cli Project yet.", run("--history", root = root).out.trim())
+        writeBuildingGradlew(root)
+        run("--all", "--apk", "--output", "out", root = root)
+
+        val r = run("--history", root = root)
+        assertEquals(0, r.code, r.err)
+        val line = r.out.trim().lines().single()
+        assertTrue("  brandUK  " in line && File(root, "out/brandUK").absolutePath in line, line)
+        assertEquals("No builds recorded for Cli Project yet.", run("--history", "--flavors", "brandDE", root = root).out.trim())
+
+        val json = run("--history", "--json", root = root).out.trim()
+        assertTrue(json.startsWith("[") && json.endsWith("]"), json)
+        assertEquals(listOf("brandUK"), jsonStrings(json, "flavor"))
+        assertEquals(1, run("--history", "--all", root = root).code)
+    }
+
+    @Test
     fun `json and dry run do not mix`() {
         val r = run("--all", "--json", "--dry-run", root = project())
         assertEquals(1, r.code)

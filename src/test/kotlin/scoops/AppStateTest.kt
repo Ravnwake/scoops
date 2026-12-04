@@ -50,6 +50,7 @@ class AppStateTest {
         assertTrue(s.lastLogFile!!.isFile)
         assertTrue(s.log.any { it.startsWith("Copied brandUK -> ") }, s.log.toString())
         assertTrue(s.log.none { "pass-de-123" in it })
+        assertEquals(listOf("brandUK"), s.history.map { it.flavor })
 
         // Saved per project, and restored on the next open.
         val prefs = Settings(File(home, ".scoops/settings.properties")).prefs(root)
