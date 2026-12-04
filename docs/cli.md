@@ -94,6 +94,7 @@ directly. The checks, the Gradle output and the `Log:` line go to stderr.
       "status": "built",
       "versionName": "2.3.1",
       "versionCode": "231",
+      "debuggable": false,
       "outputDir": "/path/build/queued-releases/brandUK",
       "record": "/path/build/queued-releases/brandUK/scoops-build-brandUK.json",
       "releaseNotes": "/path/fastlane/metadata/android/brandUK/en-US/changelogs/231.txt",
@@ -110,6 +111,9 @@ directly. The checks, the Gradle output and the `Log:` line go to stderr.
 - `signingMismatch` is `true` when Gradle failed with a signing error although the keystore check
   passed (see [Troubleshooting](troubleshooting.md)).
 - `releaseNotes` is the changelog file written by `--notes`, or `null`.
+- `debuggable` is `true` when the flavor's merged manifest has `android:debuggable="true"`. Scoops
+  also prints a `WARN` line before the build when the module's Gradle file makes the build type
+  debuggable. Neither stops the build.
 - Paths are absolute. The field names match the [build record](output.md); the file hashes are in the
   record (`record`).
 - If Scoops stops before building (a failed check, an unknown flavor), stdout stays empty, stderr has

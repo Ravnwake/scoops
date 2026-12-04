@@ -181,6 +181,8 @@ class AppState(
     var builtWithoutCode by mutableStateOf<List<String>>(emptyList()); private set
     /** The release notes being edited, or null when the dialog is closed. */
     var notesDraft by mutableStateOf<NotesDraft?>(null); private set
+    /** Set when Build finds the build type debuggable in the module's Gradle file: asks before building. */
+    var debuggableWarning by mutableStateOf<DebuggableSetting?>(null); private set
     /** Where release notes are saved, for display (see [changelogPattern]). */
     val notesPattern: String get() = project?.let { changelogPattern(it, home) }.orEmpty()
 
@@ -497,13 +499,17 @@ class AppState(
             val tasks = gradleTasks(p, selectedInOrder(), apk, aab)
             logLine("$ " + displayCommand(gradleCommand(p, tasks, workers!!, pre.keys)))
             if (!pre.ok) throw ScoopsException(pre.blockers().joinToString(" · "))
-            setStatus("Ready to build ${pre.flavors.size} flavor(s).")
+            val debuggable = debuggableInGradle(p)?.message()
+            debuggable?.let { logLine("Warning: $it. $DEBUGGABLE_HINT") }
+            setStatus("Ready to build ${pre.flavors.size} flavor(s)." + (debuggable?.let { " Warning: $it." } ?: ""))
         }
     }
 
-    fun build(): Job? {
+    /** Builds the selected flavors; first asks via [debuggableWarning] unless [debuggableConfirmed]. */
+    fun build(debuggableConfirmed: Boolean = false): Job? {
         validate()?.let { setStatus(it, error = true); return null }
         val p = project!!
+        if (!debuggableConfirmed) debuggableInGradle(p)?.let { debuggableWarning = it; return null }
         savePrefs()
         return runBusy("Checking before the build...") { c ->
             val pre = runPreflight(p)
@@ -543,23 +549,34 @@ class AppState(
                     if (f in signing) { logLine("$f: hint: $SIGNING_MISMATCH_HINT"); runLog.line("$f: hint: $SIGNING_MISMATCH_HINT") }
                 }
                 for (f in result.missing) flavorStatus[f] = FlavorStatus(Mark.ERROR, listOf(StatusLine("No output found.", Mark.ERROR)))
+                for (f in result.debuggable) flavorStatus[f] = FlavorStatus(Mark.WARN, listOf(StatusLine("Built, but debuggable. $DEBUGGABLE_HINT", Mark.WARN)))
+                val debuggableNote = result.debuggable.takeIf { it.isNotEmpty() }?.let { " Debuggable: ${it.joinToString(", ")}." } ?: ""
                 outputFolders = result.dirs.values.toList()
                 builtVersionCodes = result.versionCodes()
                 builtWithoutCode = result.copied.keys.filter { it !in builtVersionCodes }
                 loadHistory(p)
                 if (result.failed.isEmpty() && result.missing.isEmpty()) {
-                    setStatus("Done. Copied ${result.fileCount} file(s).")
+                    setStatus("Done. Copied ${result.fileCount} file(s).$debuggableNote")
                 } else {
                     val parts = listOfNotNull(
                         result.failed.takeIf { it.isNotEmpty() }?.let { "failed: ${it.joinToString(", ")}" },
                         result.missing.takeIf { it.isNotEmpty() }?.let { "no output: ${it.joinToString(", ")}" },
                     )
-                    setStatus(parts.joinToString(". ") + ". Copied ${result.fileCount} file(s).", error = true)
+                    setStatus(parts.joinToString(". ") + ". Copied ${result.fileCount} file(s).$debuggableNote", error = true)
                 }
             } finally {
                 runLog.close()
             }
         }
+    }
+
+    fun buildAnyway(): Job? {
+        debuggableWarning = null
+        return build(debuggableConfirmed = true)
+    }
+
+    fun closeDebuggableWarning() {
+        debuggableWarning = null
     }
 
     // ---------------------------------------------------------------- release notes
@@ -1011,6 +1028,23 @@ private fun ActionsRow(state: AppState) {
     }
     if (historyOpen) HistoryDialog(state) { historyOpen = false }
     state.notesDraft?.let { ReleaseNotesDialog(state, it) }
+    state.debuggableWarning?.let { DebuggableDialog(state, it) }
+}
+
+@Composable
+private fun DebuggableDialog(state: AppState, setting: DebuggableSetting) {
+    AlertDialog(
+        onDismissRequest = { state.closeDebuggableWarning() },
+        confirmButton = { PrimaryButton("Cancel") { state.closeDebuggableWarning() } },
+        dismissButton = { SecondaryButton("Build anyway") { state.buildAnyway() } },
+        title = { Text("Debuggable ${setting.buildType} build") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("${setting.message()}. $DEBUGGABLE_HINT")
+                Helper(setting.file.path)
+            }
+        },
+    )
 }
 
 @Composable

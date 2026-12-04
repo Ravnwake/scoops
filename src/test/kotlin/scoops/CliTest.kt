@@ -155,7 +155,22 @@ class CliTest {
         assertEquals(listOf(apk.absolutePath), jsonStrings(json, "path"))
         assertEquals(listOf(File(root, "out/brandUK/scoops-build-brandUK.json").absolutePath), jsonStrings(json, "record"))
         assertTrue(""""signingMismatch": false""" in json, json)
+        assertTrue(""""debuggable": false""" in json, json)
         assertTrue(File(jsonStrings(json, "log").single()).isFile)
+    }
+
+    @Test
+    fun `a debuggable release is a warning before and after the build`() {
+        val root = project()
+        writeBuildingGradlew(root)
+        File(root, "app/build.gradle").writeText("android {\n  buildTypes {\n    release {\n      debuggable true\n    }\n  }\n}\n")
+        File(root, "app/build/intermediates/merged_manifests/brandUKRelease/AndroidManifest.xml").apply { parentFile.mkdirs() }
+            .writeText("""<manifest><application android:debuggable="true"/></manifest>""")
+        val r = run("--all", "--apk", "--output", "out", "--json", root = root)
+        assertEquals(1, r.code, r.err + r.out) // brandDE fails in the fake Gradle; the warning does not stop the build
+        assertTrue("WARN build.gradle line 4 makes the release build debuggable. $DEBUGGABLE_HINT" in r.err, r.err)
+        assertTrue("brandUK: warning: debuggable build." in r.err, r.err)
+        assertTrue(""""debuggable": true""" in r.out, r.out)
     }
 
     @Test
